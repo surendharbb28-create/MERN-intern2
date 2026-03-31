@@ -9,21 +9,23 @@ React + Vite task-management workspace for the PulseWorks-AI MERN project. Talks
 - **React Router**: `/`, `/login`, `/register`, `/dashboard`, `/tasks`, `/tasks/new`, `/tasks/:id`, `/tasks/:id/edit`, `/profile`, `/settings`, plus `/explorer` and a 404 page. Workspace routes are protected (redirect to `/login`).
 - **Mock API Explorer** (`/explorer`, Task 6): users and todos from `https://dummyjson.com` via a dedicated Axios instance, with loading, error + retry, empty states and pagination.
 - **Dashboard**: stats (total / pending / in progress / completed), recent tasks, recent activity, account card, DummyJSON todos.
+- **Notifications**: cookie-authenticated Socket.IO updates, unread count, persistent notification history, read management, and a live workspace activity feed.
+- **Task discussion**: task participant comments with persisted history and real-time notifications.
 - **Profile** (edit via RHF + Zod) and **Settings** (persisted preferences, change password, delete account).
 
 ## Tech
-React 19, Vite, Tailwind CSS 4, shadcn/ui primitives, React Router DOM 7, React Hook Form, Zod, Axios, lucide-react.
+React 19, Vite, Tailwind CSS 4, shadcn/ui primitives, React Router DOM 7, React Hook Form, Zod, Axios, Socket.IO client, lucide-react.
 
 ## Structure
 ```
 src/
   components/  SystemBanner, TaskForm, Sidebar, layouts, Badges, StateViews, ui/
-  context/     AuthContext
+  context/     AuthContext, NotificationContext
   hooks/       useAsync, useEmployees, useLocalStorage
   lib/         constants, preferences, utils
   pages/       Landing, Login, Register, Dashboard, Tasks, TaskDetails, NewTask, EditTask, Explorer, Profile, Settings, NotFound
   routes/      AppRoutes
-  services/    api (backend), externalApi (DummyJSON), taskService, userService, authService, dummyService
+  services/    api (cookie-authenticated backend), socket, externalApi (DummyJSON), taskService, userService, authService, dummyService
   utils/       validation, format
 ```
 
@@ -41,4 +43,4 @@ All backend calls go through `src/services/api.js`, which reads `VITE_API_BASE_U
 
 ## Notes
 - `mongoose` was removed from this package's dependencies (it belongs to the backend). Run `npm install` to refresh `package-lock.json`.
-- Login keeps the signed-in user in `localStorage`. The backend does not issue JWTs yet, so this is suitable for a demo/academic project, not production.
+- Login keeps non-sensitive user display data in `localStorage`; authentication uses the backend's HttpOnly cookie and is not stored in browser JavaScript storage.

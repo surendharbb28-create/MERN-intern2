@@ -18,7 +18,7 @@ PulseWorks-Backend/
 ```
 
 ## Dependencies
-Runtime: `express`, `helmet`, `cors`, `dotenv`, `mongoose`, `@google/genai`, `express-rate-limit`. Dev: `nodemon`.
+Runtime: `express`, `helmet`, `cors`, `dotenv`, `mongoose`, `socket.io`, `@google/genai`, `express-rate-limit`. Dev: `nodemon`.
 Password hashing uses `bcryptjs` with 10 salt rounds. JWT authentication uses `jsonwebtoken`.
 
 ## Environment
@@ -69,6 +69,10 @@ The AI summary route uses the stable `gemini-3.5-flash-lite` model. Set `GEMINI_
 
 Responses: `{ success, data }` on success; `{ success:false, message, errors? }` on failure.
 Status codes: 200, 201, 400 (validation/invalid id/bad JSON), 401, 403 (CORS), 404, 409 (duplicate email), 503 (no DB).
+
+## Task 16: Notifications and activity
+
+The current cookie authentication, notification APIs, Socket.IO events and room permissions are documented in [docs/notifications.md](./docs/notifications.md). That guide supersedes older authentication and security notes below. Configure `COOKIE_SAME_SITE` in `.env` only when deployment requires a different cookie policy.
 
 ## Security
 - **Helmet** (`config/helmetConfig.js`): CSP `default-src 'none'`, HSTS, nosniff, no `X-Powered-By`, etc.

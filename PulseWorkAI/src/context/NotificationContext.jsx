@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import api from '@/services/api'
 import { socket } from '@/services/socket'
 import { useAuth } from '@/context/AuthContext'
@@ -18,12 +18,15 @@ export function NotificationProvider({ children }) {
   const [activityPage, setActivityPage] = useState(1)
   const [activityHasMore, setActivityHasMore] = useState(false)
   const [error, setError] = useState('')
+  const hasConnected = useRef(false)
+  const seenNotifications = useRef(new Set())
 
   useEffect(() => {
     const reset = () => {
       setNotifications([])
       setActivities([])
       setUnreadCount(0)
+      seenNotifications.current.clear()
       setActivityPage(1)
       setActivityHasMore(false)
       setError('')
@@ -37,6 +40,7 @@ export function NotificationProvider({ children }) {
     setError('')
     try {
       const { data } = await api.get('/notifications?limit=20')
+      seenNotifications.current = new Set(data.data.map((item) => item._id))
       setNotifications(data.data)
       setUnreadCount(data.unreadCount)
     } catch (requestError) {
@@ -66,9 +70,23 @@ export function NotificationProvider({ children }) {
       return undefined
     }
 
-    loadNotifications()
-    loadActivities(1)
+    let active = true
+    queueMicrotask(() => {
+      if (active) {
+        loadNotifications()
+        loadActivities(1)
+      }
+    })
+    const handleConnect = () => {
+      if (hasConnected.current) {
+        loadNotifications()
+        loadActivities(1)
+      }
+      hasConnected.current = true
+    }
     const handleNotification = (notification) => {
+      if (seenNotifications.current.has(notification._id)) return
+      seenNotifications.current.add(notification._id)
       setNotifications((current) => mergeNewest(current, notification).slice(0, 20))
       setUnreadCount((count) => count + (notification.isRead ? 0 : 1))
     }
@@ -81,13 +99,16 @@ export function NotificationProvider({ children }) {
     socket.on('activity:new', handleActivity)
     socket.on('notification:count', handleCount)
     socket.on('notification:read', handleRead)
+    socket.on('connect', handleConnect)
     socket.connect()
 
     return () => {
+      active = false
       socket.off('notification:new', handleNotification)
       socket.off('activity:new', handleActivity)
       socket.off('notification:count', handleCount)
       socket.off('notification:read', handleRead)
+      socket.off('connect', handleConnect)
       socket.disconnect()
     }
   }, [isAuthenticated, userId, loadActivities, loadNotifications])

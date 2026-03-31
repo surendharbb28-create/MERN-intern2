@@ -77,6 +77,7 @@ const refreshTeamRoom = async (teamId) => {
     if (socket.data.user.role !== "Admin" && !authorized.has(socket.data.user.id)) socket.leave(room);
   }
   for (const userId of authorized) io.in(userRoom(userId)).socketsJoin(room);
+  io.in(roleRoom("Admin")).socketsJoin(room);
 };
 
 module.exports = { configureSocket, getIO: () => io, userRoom, roleRoom, teamRoom, disconnectUser, refreshTeamRoom };

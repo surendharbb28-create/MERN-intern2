@@ -14,11 +14,11 @@ const getCookieOptions = () => {
   const configuredSameSite = (process.env.COOKIE_SAME_SITE || "lax").toLowerCase();
   const sameSite = ["lax", "strict", "none"].includes(configuredSameSite) ? configuredSameSite : "lax";
   return {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production" || sameSite === "none",
-  sameSite,
-  path: "/",
-  maxAge: 24 * 60 * 60 * 1000,
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production" || sameSite === "none",
+    sameSite,
+    path: "/",
+    maxAge: 24 * 60 * 60 * 1000,
   };
 };
 

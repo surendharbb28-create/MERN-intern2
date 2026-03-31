@@ -15,6 +15,20 @@ const populateActivity = (query) => query
   .populate("targetProject", "name")
   .populate("targetTask", "title");
 
+const presentActivity = (activity, userId) => ({
+  _id: String(activity._id),
+  type: activity.type,
+  message: activity.message,
+  performedBy: activity.performedBy,
+  targetUser: activity.targetUser,
+  targetTeam: activity.targetTeam,
+  targetProject: activity.targetProject,
+  targetTask: activity.targetTask,
+  isRead: activity.readBy.some((id) => String(id) === userId),
+  createdAt: activity.createdAt,
+  updatedAt: activity.updatedAt,
+});
+
 const getActivities = async (req, res) => {
   const { page, limit } = pagination(req.query);
   const filter = { recipients: req.user._id, hiddenFor: { $ne: req.user._id } };
@@ -22,7 +36,7 @@ const getActivities = async (req, res) => {
     populateActivity(Activity.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit)),
     Activity.countDocuments(filter),
   ]);
-  res.json({ success: true, data: activities.map((item) => ({ ...item.toJSON(), isRead: item.readBy.some((id) => String(id) === req.userId) })), total, page, pages: Math.ceil(total / limit) });
+  res.json({ success: true, data: activities.map((item) => presentActivity(item, req.userId)), total, page, pages: Math.ceil(total / limit) });
 };
 
 const getNotifications = async (req, res) => {
@@ -33,14 +47,14 @@ const getNotifications = async (req, res) => {
     Activity.countDocuments(filter),
     unreadCountFor(req.user._id),
   ]);
-  res.json({ success: true, data: notifications.map((item) => ({ ...item.toJSON(), isRead: item.readBy.some((id) => String(id) === req.userId) })), unreadCount, total, page, pages: Math.ceil(total / limit) });
+  res.json({ success: true, data: notifications.map((item) => presentActivity(item, req.userId)), unreadCount, total, page, pages: Math.ceil(total / limit) });
 };
 
 const markRead = async (req, res) => {
   const activity = await Activity.findOneAndUpdate(
     { _id: req.params.id, recipients: req.user._id, hiddenFor: { $ne: req.user._id } },
     { $addToSet: { readBy: req.user._id } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!activity) throw new AppError("Notification not found", 404);
   const readIds = new Set(activity.readBy.map(String));
@@ -75,7 +89,7 @@ const deleteNotification = async (req, res) => {
   const activity = await Activity.findOneAndUpdate(
     { _id: req.params.id, recipients: req.user._id },
     { $addToSet: { hiddenFor: req.user._id } },
-    { new: true },
+    { returnDocument: "after" },
   );
   if (!activity) throw new AppError("Notification not found", 404);
   const io = getIO();

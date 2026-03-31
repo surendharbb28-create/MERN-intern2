@@ -18,6 +18,6 @@ const activitySchema = new mongoose.Schema(
 );
 
 activitySchema.index({ recipients: 1, createdAt: -1 });
-activitySchema.index({ recipients: 1, readBy: 1, createdAt: -1 });
+activitySchema.index({ readBy: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Activity", activitySchema);
