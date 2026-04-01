@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: PulseWorks-Backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: PulseWorks-Backend
+        run: npm ci
+
+      - name: Run Jest and Supertest suites
+        working-directory: PulseWorks-Backend
+        run: npm test -- --ci
+
+  frontend-checks:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: PulseWorkAI/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: PulseWorkAI
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: PulseWorkAI
+        run: npm run lint
+
+      - name: Build frontend
+        working-directory: PulseWorkAI
+        run: npm run build
+
+  snyk-frontend:
+    name: Snyk frontend dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: PulseWorkAI/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: PulseWorkAI
+        run: npm ci
+
+      - name: Install Snyk CLI
+        run: npm install --global snyk
+
+      - name: Scan frontend dependencies
+        working-directory: PulseWorkAI
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          mkdir -p reports
+          snyk test --file=package.json --json-file-output=reports/snyk-frontend.json
+
+      - name: Upload frontend Snyk report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snyk-frontend-report
+          path: PulseWorkAI/reports/snyk-frontend.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  snyk-backend:
+    name: Snyk backend dependency scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: PulseWorks-Backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: PulseWorks-Backend
+        run: npm ci
+
+      - name: Install Snyk CLI
+        run: npm install --global snyk
+
+      - name: Scan backend dependencies
+        working-directory: PulseWorks-Backend
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          mkdir -p reports
+          snyk test --file=package.json --json-file-output=reports/snyk-backend.json
+
+      - name: Upload backend Snyk report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snyk-backend-report
+          path: PulseWorks-Backend/reports/snyk-backend.json
+          if-no-files-found: warn
+          retention-days: 30
