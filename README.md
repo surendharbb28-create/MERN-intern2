@@ -30,7 +30,7 @@ Import `PulseWorks-Backend/docs/PulseWorks.postman_collection.json` into Postman
 
 ## CI/CD with GitHub Actions
 
-The workflow at `.github/workflows/ci.yml` runs for pushes and pull requests targeting `main` or `master`, and can also be started manually from the Actions tab. It installs each project's dependencies with `npm ci` using that project's lockfile, runs the complete backend Jest/Supertest suite in CI mode, and lints/builds the frontend. Separate Snyk jobs scan the frontend and backend dependencies; discovered vulnerabilities make the corresponding job fail.
+The workflow at `.github/workflows/ci.yml` runs for pushes and pull requests targeting `main` or `master`, and can also be started manually from the Actions tab. It installs each project's dependencies with `npm ci` using that project's lockfile, runs the complete backend Jest/Supertest suite in CI mode, and builds the frontend. Separate Snyk jobs scan the frontend and backend dependencies; discovered vulnerabilities make the corresponding job fail.
 
 ### Configure Snyk
 

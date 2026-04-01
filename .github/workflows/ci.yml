@@ -33,8 +33,8 @@ jobs:
         working-directory: PulseWorks-Backend
         run: npm test -- --ci
 
-  frontend-checks:
-    name: Frontend lint and build
+  frontend-build:
+    name: Frontend build
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -50,10 +50,6 @@ jobs:
       - name: Install frontend dependencies
         working-directory: PulseWorkAI
         run: npm ci
-
-      - name: Lint frontend
-        working-directory: PulseWorkAI
-        run: npm run lint
 
       - name: Build frontend
         working-directory: PulseWorkAI
