@@ -43,7 +43,7 @@ export function Sidebar({ mobileOpen, onNavigate }) {
       </div>
 
       <nav aria-label="Workspace navigation" className="space-y-1.5">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+        {NAV_ITEMS.filter(({ to }) => to !== '/tasks/new' || user?.role !== 'Employee').map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}

@@ -41,7 +41,9 @@ export function DashboardPage() {
         </p>
         <h1 className="mt-4 text-3xl font-bold tracking-tight text-[#38281f] sm:text-4xl">Welcome back, {user.fullName.split(' ')[0]}.</h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#755f4e] sm:text-base">Here is where your team’s work stands today.</p>
-        <Button asChild className="mt-6"><Link to="/tasks/new"><Plus className="h-4 w-4" />Create a task</Link></Button>
+        {user.role !== 'Employee' && (
+          <Button asChild className="mt-6"><Link to="/tasks/new"><Plus className="h-4 w-4" />Create a task</Link></Button>
+        )}
       </section>
 
       {tasksState.loading && <LoadingState label="Loading your tasks…" />}
@@ -66,7 +68,7 @@ export function DashboardPage() {
               </CardHeader>
               <CardContent className="p-0">
                 {recent.length === 0 ? (
-                  <EmptyState title="No tasks yet" description="Create a task and it will show up here." />
+                  <EmptyState title="No tasks yet" description={user.role === 'Employee' ? 'Your assigned tasks will appear here.' : 'Create a task and it will show up here.'} />
                 ) : (
                   <ul className="divide-y divide-[#efe5d9]">
                     {recent.map((t) => (

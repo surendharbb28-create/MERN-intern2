@@ -3,9 +3,10 @@ const User = require("../models/User");
 const Team = require("../models/Team");
 const { getIO, userRoom } = require("./socketServer");
 
-const uniqueRecipientIds = (recipientIds, performedBy) => {
+const uniqueRecipientIds = (recipientIds, performedBy, includePerformer = false) => {
   const performerId = String(performedBy?._id || performedBy || "");
-  return [...new Set((recipientIds || []).filter(Boolean).map(String))].filter((id) => id !== performerId);
+  return [...new Set((recipientIds || []).filter(Boolean).map(String))]
+    .filter((id) => includePerformer || id !== performerId);
 };
 
 const serializeActivity = (activity, userId) => {
@@ -56,8 +57,8 @@ const broadcastActivity = async (activity) => {
   }
 };
 
-const createActivity = async ({ type, message, performedBy, recipients, ...targets }) => {
-  const recipientIds = uniqueRecipientIds(recipients, performedBy);
+const createActivity = async ({ type, message, performedBy, recipients, includePerformer, ...targets }) => {
+  const recipientIds = uniqueRecipientIds(recipients, performedBy, includePerformer);
   if (!recipientIds.length) return null;
   const activity = await Activity.create({
     type,
@@ -75,18 +76,25 @@ const sendUserNotification = (recipientIds, activity) =>
   createActivity({ ...activity, recipients: recipientIds });
 
 const sendTeamNotification = async (teamId, activity, extraRecipients = []) => {
-  const team = await Team.findById(teamId).select("members teamLeader");
+  const [team, admins] = await Promise.all([
+    Team.findById(teamId).select("members teamLeader"),
+    User.find({ role: "Admin", accountStatus: "Active" }).select("_id"),
+  ]);
   if (!team) return null;
   return createActivity({
     ...activity,
+    includePerformer: true,
     targetTeam: activity.targetTeam || team._id,
-    recipients: [...team.members, team.teamLeader, ...extraRecipients],
+    recipients: [...team.members, team.teamLeader, ...admins.map((admin) => admin._id), ...extraRecipients],
   });
 };
 
-const sendAdminNotification = async (activity) => {
+const sendAdminNotification = async (activity, extraRecipients = []) => {
   const admins = await User.find({ role: "Admin", accountStatus: "Active" }).select("_id");
-  return createActivity({ ...activity, recipients: admins.map((admin) => admin._id) });
+  return createActivity({
+    ...activity,
+    recipients: [...admins.map((admin) => admin._id), ...extraRecipients],
+  });
 };
 
 module.exports = {

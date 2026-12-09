@@ -53,7 +53,12 @@ export function AuthProvider({ children }) {
     [persist],
   )
   const register = useCallback(
-    async (values) => persist(await registerRequest(values)),
+    async (values) => {
+      const result = await registerRequest(values)
+      if (result.pendingApproval) return result
+      persist(result.data)
+      return result
+    },
     [persist],
   )
   const logout = useCallback(async () => {

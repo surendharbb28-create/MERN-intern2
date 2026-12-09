@@ -6,14 +6,17 @@ import { ErrorState, LoadingState } from '@/components/StateViews'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAsync } from '@/hooks/useAsync'
-import { deleteTask, getTask, updateTask } from '@/services/taskService'
+import { deleteTask, getTask, updateTaskStatus } from '@/services/taskService'
 import { TASK_STATUSES } from '@/lib/constants'
 import { formatDate, formatDateTime } from '@/utils/format'
 import { TaskDiscussion } from '@/components/notifications/TaskDiscussion'
+import { useAuth } from '@/context/AuthContext'
 
 export function TaskDetailsPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const canManageTasks = user?.role !== 'Employee'
   const { data: task, loading, error, retry } = useAsync(() => getTask(id), [id])
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -24,7 +27,7 @@ export function TaskDetailsPage() {
     setBusy(true)
     setActionError('')
     try {
-      setOverride(await updateTask(id, { status }))
+      setOverride(await updateTaskStatus(id, status))
     } catch (err) {
       setActionError(err.message)
     } finally {
@@ -98,10 +101,12 @@ export function TaskDetailsPage() {
                 {TASK_STATUSES.map((s) => <option key={s}>{s}</option>)}
               </select>
             </label>
-            <div className="flex gap-2">
-              <Button asChild variant="outline"><Link to={`/tasks/${id}/edit`}><Pencil className="h-4 w-4" />Edit</Link></Button>
-              <Button type="button" variant="destructive" onClick={handleDelete} disabled={busy}><Trash2 className="h-4 w-4" />Delete</Button>
-            </div>
+            {canManageTasks && (
+              <div className="flex gap-2">
+                <Button asChild variant="outline"><Link to={`/tasks/${id}/edit`}><Pencil className="h-4 w-4" />Edit</Link></Button>
+                <Button type="button" variant="destructive" onClick={handleDelete} disabled={busy}><Trash2 className="h-4 w-4" />Delete</Button>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

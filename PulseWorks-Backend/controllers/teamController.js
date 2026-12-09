@@ -3,7 +3,7 @@ const User = require("../models/User");
 const Project = require("../models/Project");
 const Task = require("../models/Task");
 const AppError = require("../utils/AppError");
-const { sendTeamNotification, sendUserNotification } = require("../services/notificationService");
+const { sendTeamNotification } = require("../services/notificationService");
 const { refreshTeamRoom } = require("../services/socketServer");
 
 const escapeRegex = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -52,14 +52,12 @@ const createTeam = async (req, res) => {
   }
   const team = await Team.create({ name, description, teamLeader: teamLeader || null, members: uniqueMembers });
   await refreshTeamRoom(team._id);
-  if (uniqueMembers.length) {
-    await sendUserNotification(uniqueMembers, {
-      type: "team.member_added",
-      message: `You were added to ${team.name}`,
-      performedBy: req.userId,
-      targetTeam: team._id,
-    });
-  }
+  await sendTeamNotification(team._id, {
+    type: "team.created",
+    message: `${req.user.fullName} created team ${team.name}`,
+    performedBy: req.userId,
+    targetTeam: team._id,
+  });
   res.status(201).json({ success: true, data: await team.populate(["teamLeader", "members"]) });
 };
 
@@ -99,8 +97,16 @@ const updateTeam = async (req, res) => {
 };
 
 const deleteTeam = async (req, res) => {
-  const team = await Team.findByIdAndDelete(req.params.id);
+  const team = await Team.findById(req.params.id);
   if (!team) throw new AppError("Team not found", 404);
+  await sendTeamNotification(team._id, {
+    type: "team.deleted",
+    message: `${req.user.fullName} deleted team ${team.name}`,
+    performedBy: req.userId,
+    targetTeam: team._id,
+  });
+  await team.deleteOne();
+  await refreshTeamRoom(team._id);
   await Promise.all([Project.updateMany({}, { $pull: { assignedTeams: team._id } }), Task.updateMany({ team: team._id }, { $unset: { team: "" } })]);
   res.json({ success: true, message: "Team deleted safely", data: team });
 };
@@ -114,13 +120,13 @@ const addMember = async (req, res) => {
   team.members.push(user._id);
   await team.save();
   await refreshTeamRoom(team._id);
-  await sendUserNotification([...team.members, team.teamLeader, user._id], {
+  await sendTeamNotification(team._id, {
     type: "team.member_added",
     message: `${req.user.fullName} added ${user.fullName} to ${team.name}`,
     performedBy: req.userId,
     targetUser: user._id,
     targetTeam: team._id,
-  });
+  }, [user._id]);
   res.json({ success: true, data: await team.populate(["teamLeader", "members"]) });
 };
 
@@ -132,13 +138,13 @@ const removeMember = async (req, res) => {
   await team.save();
   await refreshTeamRoom(team._id);
   const removedUser = await User.findById(req.params.userId).select("fullName");
-  await sendUserNotification([...team.members, team.teamLeader, req.params.userId], {
+  await sendTeamNotification(team._id, {
     type: "team.member_removed",
     message: `${req.user.fullName} removed ${removedUser?.fullName || "a member"} from ${team.name}`,
     performedBy: req.userId,
     targetUser: req.params.userId,
     targetTeam: team._id,
-  });
+  }, [req.params.userId]);
   res.json({ success: true, data: await team.populate(["teamLeader", "members"]) });
 };
 

@@ -13,7 +13,7 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String, default: "", trim: true },
     profileImage: { type: String, default: "", trim: true },
     role: { type: String, enum: ROLES, default: "Employee" },
-    accountStatus: { type: String, enum: ["Active", "Inactive"], default: "Active" },
+    accountStatus: { type: String, enum: ["Pending", "Active", "Inactive"], default: "Pending" },
   },
   { timestamps: true, toJSON: { transform(_doc, ret) { delete ret.password; delete ret.__v; return ret; } } }
 );

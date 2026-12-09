@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ErrorState, LoadingState } from '@/components/StateViews'
 import { TaskForm } from '@/components/TaskForm'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,10 +7,12 @@ import { useAsync } from '@/hooks/useAsync'
 import { useTaskFormOptions } from '@/hooks/useTaskFormOptions'
 import { getTask, updateTask } from '@/services/taskService'
 import { toDateInputValue } from '@/utils/format'
+import { useAuth } from '@/context/AuthContext'
 
 export function EditTaskPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { data: task, loading, error, retry } = useAsync(() => getTask(id), [id])
   const { projects, teams, loading: optionsLoading, error: optionsError } = useTaskFormOptions()
   const [submitting, setSubmitting] = useState(false)
@@ -31,6 +33,7 @@ export function EditTaskPage() {
 
   if (loading || optionsLoading) return <LoadingState label="Loading task and assignment options…" />
   if (error) return <ErrorState message={error} onRetry={retry} />
+  if (user?.role === 'Employee') return <Navigate to="/tasks" replace />
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

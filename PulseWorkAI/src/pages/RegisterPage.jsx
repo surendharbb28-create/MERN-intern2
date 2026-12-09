@@ -22,6 +22,7 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const { register } = useAuth()
   const [submitError, setSubmitError] = useState('')
+  const [submitSuccess, setSubmitSuccess] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formData, setFormData] = useState({
     fullName: '',
@@ -58,6 +59,7 @@ export function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setSubmitError('')
+    setSubmitSuccess('')
     setTouched({
       fullName: true,
       email: true,
@@ -72,13 +74,17 @@ export function RegisterPage() {
 
     setSubmitting(true)
     try {
-      await register({
+      const result = await register({
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         password: formData.password,
         role: formData.role,
       })
-      navigate('/dashboard', { replace: true })
+      if (result.pendingApproval) {
+        setSubmitSuccess(result.message)
+      } else {
+        navigate('/dashboard', { replace: true })
+      }
     } catch (err) {
       setSubmitError(err.message)
     } finally {
@@ -99,7 +105,7 @@ export function RegisterPage() {
             Create your account
           </CardTitle>
           <CardDescription>
-            Select Admin and use your existing account's email and password to promote it if no Admin exists yet. Otherwise, an existing Admin must create the account.
+            Employee accounts require Admin approval before login. To set up the first Admin, select Admin and verify an existing account with its password; later Admins must be created by an Admin.
           </CardDescription>
         </CardHeader>
 
@@ -181,6 +187,11 @@ export function RegisterPage() {
             {submitError && (
               <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
                 {submitError}
+              </div>
+            )}
+            {submitSuccess && (
+              <div role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                {submitSuccess}
               </div>
             )}
 

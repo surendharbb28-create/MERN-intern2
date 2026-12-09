@@ -19,11 +19,13 @@ const userId = (user) => String(user._id);
 const notifyProjectAudience = async (project, activity) => {
   const teams = await Team.find({ _id: { $in: project.assignedTeams } }).select("members teamLeader");
   const recipients = new Set([String(project.projectManager)]);
+  const admins = await User.find({ role: "Admin", accountStatus: "Active" }).select("_id");
+  for (const admin of admins) recipients.add(String(admin._id));
   for (const team of teams) {
     for (const member of team.members) recipients.add(String(member));
     if (team.teamLeader) recipients.add(String(team.teamLeader));
   }
-  return sendUserNotification([...recipients], { ...activity, targetProject: project._id });
+  return sendUserNotification([...recipients], { ...activity, includePerformer: true, targetProject: project._id });
 };
 
 const getProjects = async (req, res) => {
@@ -129,6 +131,11 @@ const deleteProject = async (req, res) => {
   const project = await Project.findById(req.params.id);
   if (!project) throw new AppError("Project not found", 404);
   if (req.user.role === "Manager" && String(project.projectManager) !== req.userId) throw new AppError("You do not have permission to delete this project", 403);
+  await notifyProjectAudience(project, {
+    type: "project.deleted",
+    message: `${req.user.fullName} deleted project ${project.name}`,
+    performedBy: req.userId,
+  });
   await Task.deleteMany({ project: project._id });
   await project.deleteOne();
   res.json({ success: true, message: "Project and its tasks deleted safely", data: project });

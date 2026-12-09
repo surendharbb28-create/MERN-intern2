@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, ShieldCheck, UserPlus, Users } from 'lucide-react'
+import { Check, CheckCircle2, Loader2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
-import { createUser, getUsers } from '@/services/userService'
+import { createUser, getUsers, setUserStatus } from '@/services/userService'
 
 const ACCOUNT_TYPES = [
   { role: 'Employee', title: 'Create Employee', description: 'Add a team member account.' },
@@ -91,7 +91,7 @@ function AccountForm({ role, title, description, onCreated }) {
   )
 }
 
-function AccountList({ title, users, loading, icon: Icon }) {
+function AccountList({ title, users, loading, icon: Icon, onDecision, busyUserId }) {
   return (
     <Card className="border-[#e7d9ca]">
       <CardHeader>
@@ -108,9 +108,20 @@ function AccountList({ title, users, loading, icon: Icon }) {
                   <p className="truncate text-sm font-medium text-[#38281f]">{user.fullName}</p>
                   <p className="truncate text-xs text-[#755f4e]">{user.email}</p>
                 </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${user.accountStatus === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
-                  {user.accountStatus}
-                </span>
+                {user.accountStatus === 'Pending' ? (
+                  <div className="flex shrink-0 gap-2">
+                    <Button type="button" size="sm" disabled={busyUserId === user._id} onClick={() => onDecision(user, 'Active')} aria-label={`Approve ${user.fullName}`}>
+                      <Check className="h-4 w-4" /> Approve
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" disabled={busyUserId === user._id} onClick={() => onDecision(user, 'Inactive')} aria-label={`Deny ${user.fullName}`}>
+                      <X className="h-4 w-4" /> Deny
+                    </Button>
+                  </div>
+                ) : (
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${user.accountStatus === 'Active' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>
+                    {user.accountStatus}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -121,19 +132,25 @@ function AccountList({ title, users, loading, icon: Icon }) {
 }
 
 export function UserManagementPage() {
-  const [accounts, setAccounts] = useState({ Admin: [], Employee: [] })
+  const [accounts, setAccounts] = useState({ Admin: [], Employee: [], Pending: [] })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [busyUserId, setBusyUserId] = useState('')
 
   const loadAccounts = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [admins, employees] = await Promise.all([
+      const [admins, employees, pendingEmployees] = await Promise.all([
         getUsers({ role: 'Admin', limit: 100 }),
         getUsers({ role: 'Employee', limit: 100 }),
+        getUsers({ role: 'Employee', status: 'Pending', limit: 100 }),
       ])
-      setAccounts({ Admin: admins, Employee: employees })
+      setAccounts({
+        Admin: admins,
+        Employee: employees.filter((user) => user.accountStatus !== 'Pending'),
+        Pending: pendingEmployees,
+      })
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -153,6 +170,19 @@ export function UserManagementPage() {
     }))
   }
 
+  const decidePendingAccount = async (user, accountStatus) => {
+    setBusyUserId(user._id)
+    setError('')
+    try {
+      await setUserStatus(user._id, accountStatus)
+      await loadAccounts()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyUserId('')
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <header>
@@ -167,6 +197,17 @@ export function UserManagementPage() {
         {ACCOUNT_TYPES.map((type) => (
           <AccountForm key={type.role} {...type} onCreated={addAccount} />
         ))}
+      </section>
+
+      <section aria-label="Pending employee approvals">
+        <AccountList
+          title="Pending employee approvals"
+          users={accounts.Pending}
+          loading={loading}
+          icon={Users}
+          onDecision={decidePendingAccount}
+          busyUserId={busyUserId}
+        />
       </section>
 
       <section aria-label="Existing accounts" className="grid gap-6 lg:grid-cols-2">

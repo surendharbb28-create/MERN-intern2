@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const AdminBootstrap = require("../models/AdminBootstrap");
+const { sendAdminNotification } = require("../services/notificationService");
 const AppError = require("../utils/AppError");
 const { getCookieOptions, COOKIE_NAME } = require("../utils/authCookie");
 
@@ -56,12 +57,13 @@ const register = async (req, res) => {
       if (existing.role === "Admin") {
         throw new AppError("This account is already an Admin. Please log in.", 409);
       }
-      if (existing.accountStatus !== "Active" || !(await existing.comparePassword(password))) {
+      if (existing.accountStatus === "Inactive" || !(await existing.comparePassword(password))) {
         throw new AppError("Check your existing account password and status before Admin setup.", 401);
       }
 
       await claimInitialAdmin();
       existing.role = "Admin";
+      existing.accountStatus = "Active";
       try {
         user = await existing.save();
       } catch (error) {
@@ -90,7 +92,20 @@ const register = async (req, res) => {
       email: cleanEmail,
       password,
       role: "Employee",
-      accountStatus: "Active",
+      accountStatus: "Pending",
+    });
+    await sendAdminNotification({
+      type: "user.pending_approval",
+      message: `${user.fullName} requested access to the workspace`,
+      performedBy: user._id,
+      targetUser: user._id,
+      includePerformer: true,
+    }, [user._id]);
+    return res.status(202).json({
+      success: true,
+      pendingApproval: true,
+      message: "Your account is awaiting Admin approval. You can log in after it is approved.",
+      data: safeUser(user),
     });
   }
 
@@ -115,7 +130,10 @@ const login = async (req, res) => {
     throw new AppError("Invalid email or password", 401);
   }
 
-  if (user.accountStatus !== "Active") throw new AppError("Account is inactive", 403);
+  if (user.accountStatus === "Pending") {
+    throw new AppError("Your account is awaiting Admin approval.", 403);
+  }
+  if (user.accountStatus !== "Active") throw new AppError("This account is inactive or its access was denied. Contact a workspace Admin.", 403);
   const token = createToken(user._id);
   res.cookie(COOKIE_NAME, token, getCookieOptions());
   res.json({

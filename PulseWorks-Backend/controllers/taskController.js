@@ -16,8 +16,17 @@ const recalculateProgress = async (projectId) => {
   await Project.findByIdAndUpdate(projectId, { progress: total ? Math.round((completed / total) * 100) : 0 });
 };
 
-const notifyTaskAudience = async (task, activity, includeTeam = true) => {
+const notifyTaskAudience = async (task, activity, includeTeam = true, extraRecipients = []) => {
   const recipients = new Set([task.assignedEmployee && String(task.assignedEmployee)]);
+  const admins = await User.find({ role: "Admin", accountStatus: "Active" }).select("_id");
+  for (const admin of admins) recipients.add(String(admin._id));
+  if (task.project) {
+    const project = await Project.findById(task.project._id || task.project).select("projectManager");
+    if (project?.projectManager) recipients.add(String(project.projectManager));
+  }
+  for (const recipient of extraRecipients) {
+    if (recipient) recipients.add(String(recipient));
+  }
   if (includeTeam && task.team) {
     const team = await Team.findById(task.team).select("members teamLeader");
     if (team) {
@@ -27,15 +36,22 @@ const notifyTaskAudience = async (task, activity, includeTeam = true) => {
   }
   return sendUserNotification([...recipients].filter(Boolean), {
     ...activity,
+    includePerformer: true,
     targetTask: task._id,
     targetTeam: task.team,
     targetProject: task.project,
   });
 };
 
-const canManageTask = (task, user) => {
+const canViewTask = (task, user) => {
   if (user.role === "Admin") return true;
   if (user.role === "Employee") return String(task.assignedEmployee || "") === String(user._id);
+  if (user.role === "Manager") return task.project && String(task.project.projectManager || task.project) === String(user._id);
+  return false;
+};
+
+const canManageTask = (task, user) => {
+  if (user.role === "Admin") return true;
   if (user.role === "Manager") return task.project && String(task.project.projectManager || task.project) === String(user._id);
   return false;
 };
@@ -47,12 +63,20 @@ const getTasks = async (req, res) => {
   if (req.user.role === "Employee") filter.assignedEmployee = req.user._id;
   if (req.user.role === "Manager") {
     const projects = await Project.find({ projectManager: req.user._id }).select("_id");
-    filter.project = { $in: projects.map((p) => p._id) };
+    const managedProjectIds = projects.map((p) => String(p._id));
+    const requestedProject = req.query.project ? String(req.query.project) : null;
+    filter.project = {
+      $in: requestedProject
+        ? managedProjectIds.includes(requestedProject) ? [requestedProject] : []
+        : managedProjectIds,
+    };
   }
   if (STATUSES.includes(req.query.status)) filter.status = req.query.status;
   if (PRIORITIES.includes(req.query.priority)) filter.priority = req.query.priority;
-  if (req.query.assignedEmployee) filter.assignedEmployee = req.query.assignedEmployee;
-  if (req.query.project) filter.project = req.query.project;
+  if (req.query.assignedEmployee && req.user.role !== "Employee") {
+    filter.assignedEmployee = req.query.assignedEmployee;
+  }
+  if (req.query.project && req.user.role === "Admin") filter.project = req.query.project;
   if (req.query.overdue === "true") filter.$and = [{ status: { $ne: "Completed" } }, { dueDate: { $lt: new Date() } }];
   if (typeof req.query.search === "string" && req.query.search.trim()) {
     const rx = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), "i");
@@ -76,7 +100,7 @@ const uploadTaskImage = async (file) => {
 const getTask = async (req, res) => {
   const task = await Task.findById(req.params.id).populate("project", "name projectManager").populate("team", "name members").populate("assignedEmployee", "fullName email").populate("createdBy", "fullName email");
   if (!task) throw new AppError("Task not found", 404);
-  if (!canManageTask(task, req.user)) throw new AppError("You do not have permission to view this task", 403);
+  if (!canViewTask(task, req.user)) throw new AppError("You do not have permission to view this task", 403);
   res.json({ success: true, data: task });
 };
 
@@ -93,14 +117,18 @@ const validateAssignment = async (projectId, teamId, employeeId) => {
 };
 
 const createTask = async (req, res) => {
-  const { title, description, project, team, assignedEmployee, assignedTo, priority, dueDate, status } = req.body;
-  if (!title || !description || !project || !team || (!assignedEmployee && !assignedTo) || !dueDate) throw new AppError("Title, description, project, team, assignee and due date are required", 400);
-  let employee = null;
-  if (assignedEmployee) employee = await validateAssignment(project, team, assignedEmployee);
+  if (!["Admin", "Manager"].includes(req.user.role)) {
+    throw new AppError("Only Admins and Managers can create tasks", 403);
+  }
+  const { title, description, project, team, assignedEmployee, priority, dueDate, status } = req.body;
+  if (!title || !description || !project || !team || !assignedEmployee || !dueDate) {
+    throw new AppError("Title, description, project, team, registered employee assignee and due date are required", 400);
+  }
+  const employee = await validateAssignment(project, team, assignedEmployee);
   const projectRecord = await Project.findById(project);
   if (!projectRecord) throw new AppError("Project not found", 404);
   if (req.user.role === "Manager" && String(projectRecord.projectManager) !== req.userId) throw new AppError("You can only create tasks in your assigned projects", 403);
-  const task = await Task.create({ title, description, project, team, assignedEmployee: employee ? employee._id : null, assignedTo: employee ? employee.fullName : assignedTo, createdBy: req.user._id, priority: PRIORITIES.includes(priority) ? priority : "Medium", dueDate, status: STATUSES.includes(status) ? status : "Pending" });
+  const task = await Task.create({ title, description, project, team, assignedEmployee: employee._id, assignedTo: employee.fullName, createdBy: req.user._id, priority: PRIORITIES.includes(priority) ? priority : "Medium", dueDate, status: STATUSES.includes(status) ? status : "Pending" });
   if (req.file) {
     const result = await uploadTaskImage(req.file);
     task.imageUrl = result.secure_url;
@@ -108,13 +136,11 @@ const createTask = async (req, res) => {
     await task.save();
   }
   await recalculateProgress(project);
-  if (employee) {
-    await notifyTaskAudience(task, {
-      type: "task.assigned",
-      message: `${req.user.fullName} assigned task ${task.title} to ${employee.fullName}`,
-      performedBy: req.userId,
-    }, false);
-  }
+  await notifyTaskAudience(task, {
+    type: "task.created",
+    message: `${req.user.fullName} created and assigned task ${task.title} to ${employee.fullName}`,
+    performedBy: req.userId,
+  }, false);
   res.status(201).json({ success: true, data: await task.populate(["project", "team", "assignedEmployee", "createdBy"]) });
 };
 
@@ -133,11 +159,18 @@ const updateTask = async (req, res) => {
   const projectId = data.project || task.project._id || task.project;
   const teamId = data.team || task.team;
   const employeeId = data.assignedEmployee || task.assignedEmployee;
+  if (!employeeId) throw new AppError("Task must be assigned to a registered employee", 400);
   const previous = {
     assignedEmployee: String(task.assignedEmployee || ""),
     status: task.status,
     priority: task.priority,
     dueDate: new Date(task.dueDate).getTime(),
+    title: task.title,
+    description: task.description,
+    imageUrl: task.imageUrl,
+    project: String(task.project?._id || task.project || ""),
+    team: String(task.team?._id || task.team || ""),
+    assignedTo: task.assignedTo,
   };
   if (employeeId) {
     const employee = await validateAssignment(projectId, teamId, employeeId);
@@ -156,16 +189,24 @@ const updateTask = async (req, res) => {
   const statusChanged = task.status !== previous.status;
   const priorityChanged = task.priority !== previous.priority;
   const dueDateChanged = new Date(task.dueDate).getTime() !== previous.dueDate;
-  if (assignmentChanged || statusChanged || priorityChanged || dueDateChanged) {
-    const type = assignmentChanged ? "task.assigned" : statusChanged ? "task.status_changed" : priorityChanged ? "task.priority_changed" : "task.due_date_changed";
+  const detailsChanged = task.title !== previous.title
+    || task.description !== previous.description
+    || task.imageUrl !== previous.imageUrl
+    || String(task.project?._id || task.project || "") !== previous.project
+    || String(task.team?._id || task.team || "") !== previous.team
+    || task.assignedTo !== previous.assignedTo;
+  if (assignmentChanged || statusChanged || priorityChanged || dueDateChanged || detailsChanged) {
+    const type = assignmentChanged ? "task.assigned" : statusChanged ? "task.status_changed" : priorityChanged ? "task.priority_changed" : dueDateChanged ? "task.due_date_changed" : "task.updated";
     const message = assignmentChanged
       ? `${req.user.fullName} assigned task ${task.title} to ${task.assignedTo}`
       : statusChanged
         ? `${req.user.fullName} changed ${task.title} status to ${task.status}`
         : priorityChanged
           ? `${req.user.fullName} changed ${task.title} priority to ${task.priority}`
-          : `${req.user.fullName} changed the due date for ${task.title}`;
-    await notifyTaskAudience(task, { type, message, performedBy: req.userId }, !assignmentChanged);
+            : dueDateChanged
+              ? `${req.user.fullName} changed the due date for ${task.title}`
+              : `${req.user.fullName} updated task ${task.title}`;
+    await notifyTaskAudience(task, { type, message, performedBy: req.userId }, true, assignmentChanged ? [previous.assignedEmployee] : []);
   }
   res.json({ success: true, data: await task.populate(["project", "team", "assignedEmployee", "createdBy"]) });
 };
@@ -175,6 +216,7 @@ const updateTaskStatus = async (req, res) => {
   const task = await Task.findById(req.params.id);
   if (!task) throw new AppError("Task not found", 404);
   if (req.user.role === "Employee" && String(task.assignedEmployee) !== req.userId) throw new AppError("You can only update your assigned tasks", 403);
+  if (req.user.role !== "Employee" && req.user.role !== "Admin" && req.user.role !== "Manager") throw new AppError("You do not have permission to update task status", 403);
   if (req.user.role === "Manager") {
     const project = await Project.findById(task.project);
     if (!project || String(project.projectManager) !== req.userId) throw new AppError("You cannot update this task", 403);
@@ -199,6 +241,11 @@ const deleteTask = async (req, res) => {
   if (!canManageTask(task, req.user)) throw new AppError("You do not have permission to delete this task", 403);
   if (req.user.role === "Employee") throw new AppError("Employees cannot delete tasks", 403);
   const projectId = task.project._id || task.project;
+  await notifyTaskAudience(task, {
+    type: "task.deleted",
+    message: `${req.user.fullName} deleted task ${task.title}`,
+    performedBy: req.userId,
+  });
   await task.deleteOne();
   if (task.imagePublicId) await cloudinary.uploader.destroy(task.imagePublicId).catch(() => {});
   await recalculateProgress(projectId);

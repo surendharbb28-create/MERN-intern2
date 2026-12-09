@@ -1,21 +1,22 @@
 import { useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { TaskForm } from '@/components/TaskForm'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { LoadingState } from '@/components/StateViews'
 import { useTaskFormOptions } from '@/hooks/useTaskFormOptions'
 import { createTask } from '@/services/taskService'
+import { useAuth } from '@/context/AuthContext'
 
 export function NewTaskPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const { projects, teams, loading: optionsLoading, error: optionsError } = useTaskFormOptions()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
 
   const handleValid = async (values, imageFile) => {
-    console.log('Task submitted:', values) // Task 3: visible in the browser console
     setError('')
     setSubmitting(true)
     try {
@@ -28,6 +29,8 @@ export function NewTaskPage() {
       setSubmitting(false)
     }
   }
+
+  if (user?.role === 'Employee') return <Navigate to="/tasks" replace />
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

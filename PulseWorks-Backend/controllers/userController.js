@@ -15,7 +15,7 @@ const getUsers = async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 100);
   const filter = {};
   if (["Admin", "Manager", "Employee"].includes(req.query.role)) filter.role = req.query.role;
-  if (["Active", "Inactive"].includes(req.query.status)) filter.accountStatus = req.query.status;
+  if (["Pending", "Active", "Inactive"].includes(req.query.status)) filter.accountStatus = req.query.status;
   if (typeof req.query.search === "string" && req.query.search.trim()) {
     const rx = new RegExp(escapeRegex(req.query.search.trim().slice(0, 100)), "i");
     filter.$or = [{ fullName: rx }, { email: rx }];
@@ -35,7 +35,13 @@ const createUser = async (req, res) => {
   if (!fullName || !email || !password) throw new AppError("Full name, email and password are required", 400);
   if (role && !["Admin", "Manager", "Employee"].includes(role)) throw new AppError("Invalid role", 400);
   const user = await User.create({ fullName, email, password, phone, avatar, profileImage, role: role || "Employee", accountStatus: accountStatus || "Active" });
-  await sendAdminNotification({ type: "user.created", message: `${req.user.fullName} created ${user.fullName}`, performedBy: req.userId, targetUser: user._id });
+  await sendAdminNotification({
+    type: "user.created",
+    message: `${req.user.fullName} created ${user.fullName}`,
+    performedBy: req.userId,
+    targetUser: user._id,
+    includePerformer: true,
+  }, [user._id]);
   res.status(201).json({ success: true, data: user });
 };
 
@@ -52,36 +58,66 @@ const updateUser = async (req, res) => {
   if (data.accountStatus && !["Active", "Inactive"].includes(data.accountStatus)) throw new AppError("Invalid account status", 400);
   const statusChanged = data.accountStatus && data.accountStatus !== user.accountStatus;
   const roleChanged = data.role && data.role !== user.role;
+  const previousStatus = user.accountStatus;
   user.set(data);
   await user.save();
   if (statusChanged || roleChanged) disconnectUser(user._id);
   await sendAdminNotification({
-    type: statusChanged ? `user.${data.accountStatus.toLowerCase()}` : "user.updated",
+    type: statusChanged && data.accountStatus === "Active" && previousStatus === "Pending"
+      ? "user.approved"
+      : statusChanged && data.accountStatus === "Inactive" && previousStatus === "Pending"
+        ? "user.denied"
+        : statusChanged ? `user.${data.accountStatus.toLowerCase()}` : "user.updated",
     message: statusChanged
-      ? `${req.user.fullName} ${data.accountStatus.toLowerCase()} ${user.fullName}'s account`
+      ? data.accountStatus === "Active" && previousStatus === "Pending"
+        ? `${req.user.fullName} approved ${user.fullName}'s workspace access`
+        : data.accountStatus === "Inactive" && previousStatus === "Pending"
+          ? `${req.user.fullName} denied ${user.fullName}'s workspace access`
+          : `${req.user.fullName} ${data.accountStatus.toLowerCase()} ${user.fullName}'s account`
       : `${req.user.fullName} updated ${user.fullName}'s details`,
     performedBy: req.userId,
     targetUser: user._id,
-  });
+    includePerformer: true,
+  }, [user._id]);
   res.json({ success: true, data: user });
 };
 
 const setUserStatus = async (req, res) => {
   if (!["Active", "Inactive"].includes(req.body.accountStatus)) throw new AppError("Account status must be Active or Inactive", 400);
+  if (req.body.expectedStatus !== undefined && req.body.expectedStatus !== "Pending") {
+    throw new AppError("Invalid expected account status", 400);
+  }
   if (String(req.params.id) === req.userId && req.body.accountStatus === "Inactive") throw new AppError("You cannot deactivate the currently logged-in administrator", 403);
   const previous = await User.findById(req.params.id);
   if (!previous) throw new AppError("User not found", 404);
+  if (req.body.expectedStatus && previous.accountStatus !== req.body.expectedStatus) {
+    throw new AppError("This approval request has already been reviewed", 409);
+  }
   const changed = previous.accountStatus !== req.body.accountStatus;
-  const user = await User.findByIdAndUpdate(req.params.id, { accountStatus: req.body.accountStatus }, { new: true, runValidators: true });
-  if (!user) throw new AppError("User not found", 404);
+  const query = { _id: req.params.id };
+  if (req.body.expectedStatus) query.accountStatus = req.body.expectedStatus;
+  const user = await User.findOneAndUpdate(query, { accountStatus: req.body.accountStatus }, { new: true, runValidators: true });
+  if (!user) {
+    if (req.body.expectedStatus) throw new AppError("This approval request has already been reviewed", 409);
+    throw new AppError("User not found", 404);
+  }
   if (changed) {
     disconnectUser(user._id);
     await sendAdminNotification({
-      type: `user.${user.accountStatus.toLowerCase()}`,
-      message: `${req.user.fullName} ${user.accountStatus.toLowerCase()} ${user.fullName}'s account`,
+      type: user.accountStatus === "Active" && previous.accountStatus === "Pending"
+        ? "user.approved"
+        : user.accountStatus === "Inactive" && previous.accountStatus === "Pending"
+          ? "user.denied"
+          : `user.${user.accountStatus.toLowerCase()}`,
+      message: user.accountStatus === "Active" && previous.accountStatus === "Pending"
+        ? `${req.user.fullName} approved ${user.fullName}'s workspace access`
+        : user.accountStatus === "Inactive" && previous.accountStatus === "Pending"
+          ? `${req.user.fullName} denied ${user.fullName}'s workspace access`
+          : `${req.user.fullName} ${user.accountStatus.toLowerCase()} ${user.fullName}'s account`,
       performedBy: req.userId,
       targetUser: user._id,
-    });
+      includePerformer: true,
+    }, [user._id]);
   }
   res.json({ success: true, data: user });
 };
@@ -96,6 +132,14 @@ const deleteUser = async (req, res) => {
     Project.updateMany({ projectManager: user._id }, { $unset: { projectManager: "" } }),
     Task.updateMany({ assignedEmployee: user._id }, { $unset: { assignedEmployee: "", assignedTo: "" } }),
   ]);
+  disconnectUser(user._id);
+  await sendAdminNotification({
+    type: "user.deleted",
+    message: `${req.user.fullName} deleted ${user.fullName}'s account`,
+    performedBy: req.userId,
+    targetUser: user._id,
+    includePerformer: true,
+  });
   res.json({ success: true, message: "User deleted safely", data: user });
 };
 

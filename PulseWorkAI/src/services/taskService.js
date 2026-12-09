@@ -22,4 +22,6 @@ export const updateTask = async (id, payload, imageFile) => {
     headers: { 'Content-Type': undefined },
   }))
 }
+export const updateTaskStatus = async (id, status) =>
+  unwrap(await api.patch(`/tasks/${id}/status`, { status }))
 export const deleteTask = async (id) => unwrap(await api.delete(`/tasks/${id}`))

@@ -34,7 +34,7 @@ cp .env.example .env
 | `JWT_EXPIRES_IN` | Token lifetime, for example `1d` |
 | `GEMINI_API_KEY` | Google Gemini API key; keep it only in the backend `.env` |
 
-Public registration supports Employee accounts and one-time initial Admin setup, protected by an atomic MongoDB claim. To promote an existing Employee account during setup, choose Admin and register with the same email and password; otherwise, use a new email to create the first Admin. After the first Admin exists, additional Admin accounts must be created by an authenticated Admin through Manage Users.
+Public Employee registration creates a Pending account and does not sign the employee in. Active Admins receive a persisted notification and can approve or deny the request from the notification dropdown or Manage Users; only approved accounts may log in. Admin registration is a one-time initial setup, protected by an atomic MongoDB claim. To promote an existing Employee account during setup, choose Admin and register with the same email and password; otherwise, use a new email to create the first Admin. After the first Admin exists, additional Admin accounts must be created by an authenticated Admin through Manage Users.
 
 ### MongoDB Atlas setup
 1. Create a free cluster, then **Database Access** -> add a database user (username + password).
@@ -58,11 +58,12 @@ If MongoDB is unreachable the server still starts: `/api/employees` works, while
 | GET/POST | `/employees` | in-memory array (resets on restart) |
 | GET/PUT/DELETE | `/employees/:id` | numeric id |
 | GET | `/tasks` | query: `status`, `priority`, `search`, `sort` (`newest`,`oldest`,`dueDate`,`title`) |
-| POST | `/tasks` | `title, description, assignedTo, dueDate` required; `priority` Low/Medium/High; `status` Pending/In Progress/Completed |
+| POST | `/tasks` | Admin/Manager only; requires project, team, employee assignee and due date |
 | GET/PUT/DELETE | `/tasks/:id` | ObjectId validated |
 | GET/POST | `/users` | never returns `password` |
 | GET/PUT/DELETE | `/users/:id` | |
-| POST | `/auth/register` | register with `name`, `email`, and `password` |
+| PATCH | `/users/:id/status` | Admin approves (`Active`) or denies (`Inactive`) a pending employee |
+| POST | `/auth/register` | Employee signup enters Pending approval; first Admin bootstrap remains supported |
 | POST | `/auth/login` | authenticate and receive a JWT |
 | GET | `/auth/me` | protected; requires `Authorization: Bearer <token>` |
 | POST | `/ai/summarize` | protected; JSON `{ "description": "..." }`; maximum 4000 characters; 10 requests per minute per IP |

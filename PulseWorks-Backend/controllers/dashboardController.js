@@ -6,13 +6,13 @@ const Task = require("../models/Task");
 const overdueFilter = () => ({ status: { $ne: "Completed" }, dueDate: { $lt: new Date() } });
 
 const adminDashboard = async (req, res) => {
-  const [totalUsers, activeUsers, inactiveUsers, totalTeams, totalProjects, activeProjects, completedProjects, totalTasks, overdueTasks, statusRows, recentTasks] = await Promise.all([
-    User.countDocuments(), User.countDocuments({ accountStatus: "Active" }), User.countDocuments({ accountStatus: "Inactive" }),
+  const [totalUsers, activeUsers, inactiveUsers, pendingUsers, totalTeams, totalProjects, activeProjects, completedProjects, totalTasks, overdueTasks, statusRows, recentTasks] = await Promise.all([
+    User.countDocuments(), User.countDocuments({ accountStatus: "Active" }), User.countDocuments({ accountStatus: "Inactive" }), User.countDocuments({ accountStatus: "Pending" }),
     Team.countDocuments(), Project.countDocuments(), Project.countDocuments({ status: "Active" }), Project.countDocuments({ status: "Completed" }),
     Task.countDocuments(), Task.countDocuments(overdueFilter()), Task.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
     Task.find().populate("assignedEmployee", "fullName").populate("project", "name").sort({ updatedAt: -1 }).limit(8),
   ]);
-  res.json({ success: true, data: { totalUsers, activeUsers, inactiveUsers, totalTeams, totalProjects, activeProjects, completedProjects, totalTasks, overdueTasks, taskStatus: statusRows, recentActivities: recentTasks } });
+  res.json({ success: true, data: { totalUsers, activeUsers, inactiveUsers, pendingUsers, totalTeams, totalProjects, activeProjects, completedProjects, totalTasks, overdueTasks, taskStatus: statusRows, recentActivities: recentTasks } });
 };
 
 const managerDashboard = async (req, res) => {

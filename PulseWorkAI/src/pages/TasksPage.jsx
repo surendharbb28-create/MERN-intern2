@@ -10,9 +10,10 @@ import { useAsync } from '@/hooks/useAsync'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 import { PRIORITIES, TASK_STATUSES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { deleteTask, getTasks, updateTask } from '@/services/taskService'
+import { deleteTask, getTasks, updateTaskStatus } from '@/services/taskService'
 import { formatDate } from '@/utils/format'
 import { PREFERENCE_DEFAULTS, PREFERENCES_KEY } from '@/lib/preferences'
+import { useAuth } from '@/context/AuthContext'
 
 const PRIORITY_RANK = { High: 3, Medium: 2, Low: 1 }
 const SORTERS = {
@@ -24,6 +25,8 @@ const SORTERS = {
 const selectClass = 'h-10 rounded-lg border border-[#decdbb] bg-white px-3 text-sm text-[#3b2a1e]'
 
 export function TasksPage() {
+  const { user } = useAuth()
+  const canManageTasks = user?.role !== 'Employee'
   const [prefs] = useLocalStorage(PREFERENCES_KEY, PREFERENCE_DEFAULTS)
   const { data, loading, error, retry } = useAsync(() => getTasks(), [])
   const [removed, setRemoved] = useState([])
@@ -51,7 +54,7 @@ export function TasksPage() {
   const changeStatus = async (task, next) => {
     setRowError('')
     try {
-      const updated = await updateTask(task._id, { status: next })
+      const updated = await updateTaskStatus(task._id, next)
       setEdits((e) => ({ ...e, [task._id]: updated }))
     } catch (err) {
       setRowError(err.message)
@@ -79,7 +82,7 @@ export function TasksPage() {
           <p className="text-sm text-[#755f4e]">Workspace / Tasks</p>
           <h1 className="mt-1 text-2xl font-bold text-[#38281f]">All Tasks</h1>
         </div>
-        <Button asChild><Link to="/tasks/new"><Plus className="h-4 w-4" />Create New Task</Link></Button>
+        {canManageTasks && <Button asChild><Link to="/tasks/new"><Plus className="h-4 w-4" />Create New Task</Link></Button>}
       </div>
 
       <div className="grid gap-3 md:grid-cols-[1fr_auto_auto_auto]">
@@ -114,8 +117,8 @@ export function TasksPage() {
             <EmptyState
               icon={ClipboardList}
               title="No tasks yet"
-              description="Create your first task to start tracking work."
-              action={<Button asChild variant="outline"><Link to="/tasks/new">Create your first task</Link></Button>}
+              description={canManageTasks ? 'Create your first task to start tracking work.' : 'Your assigned tasks will appear here.'}
+              action={canManageTasks ? <Button asChild variant="outline"><Link to="/tasks/new">Create your first task</Link></Button> : undefined}
             />
           ) : visible.length === 0 ? (
             <EmptyState
@@ -159,8 +162,12 @@ export function TasksPage() {
                       <td className={cell}>
                         <div className="flex gap-1">
                           <Button asChild variant="ghost" size="icon" aria-label="View task"><Link to={`/tasks/${task._id}`}><Eye /></Link></Button>
-                          <Button asChild variant="ghost" size="icon" aria-label="Edit task"><Link to={`/tasks/${task._id}/edit`}><Pencil /></Link></Button>
-                          <Button type="button" variant="ghost" size="icon" aria-label="Delete task" onClick={() => remove(task)}><Trash2 className="text-rose-600" /></Button>
+                          {canManageTasks && (
+                            <>
+                              <Button asChild variant="ghost" size="icon" aria-label="Edit task"><Link to={`/tasks/${task._id}/edit`}><Pencil /></Link></Button>
+                              <Button type="button" variant="ghost" size="icon" aria-label="Delete task" onClick={() => remove(task)}><Trash2 className="text-rose-600" /></Button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -2,6 +2,7 @@ const Task = require("../models/Task");
 const Team = require("../models/Team");
 const Project = require("../models/Project");
 const TaskComment = require("../models/TaskComment");
+const User = require("../models/User");
 const AppError = require("../utils/AppError");
 const { sendUserNotification } = require("../services/notificationService");
 
@@ -35,15 +36,18 @@ const createComment = async (req, res) => {
   const comment = await TaskComment.create({ task: task._id, performedBy: req.user._id, message: req.body.message.trim() });
   await comment.populate("performedBy", "fullName avatar");
   const team = task.team ? await Team.findById(task.team).select("members teamLeader") : null;
+  const admins = await User.find({ role: "Admin", accountStatus: "Active" }).select("_id");
   await sendUserNotification([
     task.assignedEmployee,
     ...(team?.members || []),
     team?.teamLeader,
+    ...admins.map((admin) => admin._id),
     ...(await Project.findById(task.project).select("projectManager").then((project) => project ? [project.projectManager] : [])),
   ], {
     type: "task.comment_added",
     message: `${req.user.fullName} commented on ${task.title}`,
     performedBy: req.userId,
+    includePerformer: true,
     targetTask: task._id,
     targetTeam: task.team,
     targetProject: task.project,
