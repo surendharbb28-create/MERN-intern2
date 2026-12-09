@@ -4,15 +4,15 @@ import { ErrorState, LoadingState } from '@/components/StateViews'
 import { TaskForm } from '@/components/TaskForm'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAsync } from '@/hooks/useAsync'
-import { useEmployees } from '@/hooks/useEmployees'
+import { useTaskFormOptions } from '@/hooks/useTaskFormOptions'
 import { getTask, updateTask } from '@/services/taskService'
 import { toDateInputValue } from '@/utils/format'
 
 export function EditTaskPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const baseEmployees = useEmployees()
   const { data: task, loading, error, retry } = useAsync(() => getTask(id), [id])
+  const { projects, teams, loading: optionsLoading, error: optionsError } = useTaskFormOptions()
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
 
@@ -29,11 +29,8 @@ export function EditTaskPage() {
     }
   }
 
-  if (loading) return <LoadingState label="Loading task…" />
+  if (loading || optionsLoading) return <LoadingState label="Loading task and assignment options…" />
   if (error) return <ErrorState message={error} onRetry={retry} />
-
-  // Make sure the task's current assignee is selectable even if not in the employee list.
-  const employees = baseEmployees.includes(task.assignedTo) ? baseEmployees : [task.assignedTo, ...baseEmployees]
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -46,16 +43,22 @@ export function EditTaskPage() {
       {submitError && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{submitError}</div>
       )}
+      {optionsError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{optionsError}</div>
+      )}
       <Card className="border-[#e7d9ca]">
         <CardHeader><CardTitle>Task details</CardTitle></CardHeader>
         <CardContent>
           <TaskForm
-            employees={employees}
+            projects={projects}
+            teams={teams}
             allowPast
             defaultValues={{
               title: task.title,
               description: task.description,
-              assignedTo: task.assignedTo,
+              project: String(task.project?._id || task.project || ''),
+              team: String(task.team?._id || task.team || ''),
+              assignedEmployee: String(task.assignedEmployee?._id || task.assignedEmployee || ''),
               priority: task.priority,
               dueDate: toDateInputValue(task.dueDate),
               status: task.status,
@@ -63,7 +66,7 @@ export function EditTaskPage() {
             }}
             onSubmit={handleValid}
             submitLabel="Save Changes"
-            submitting={submitting}
+            submitting={submitting || Boolean(optionsError)}
             onCancel={() => navigate(`/tasks/${id}`)}
           />
         </CardContent>

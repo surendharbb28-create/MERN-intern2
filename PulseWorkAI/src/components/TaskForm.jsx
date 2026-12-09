@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { AlertCircle, ImagePlus, Loader2 } from 'lucide-react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,14 +24,16 @@ function isRealDate(value) {
 }
 
 // Zod schema. `allowPast` is true when editing so existing overdue tasks can still be saved.
-export function buildTaskSchema(employees, { allowPast = false } = {}) {
+function buildTaskSchema(projects, teams, { allowPast = false } = {}) {
   return z.object({
     title: z.string().trim().min(3, 'Task title must be at least 3 characters long.').max(120, 'Task title cannot exceed 120 characters.'),
     description: z.string().trim().min(1, 'Please enter a task description.').max(2000, 'Description cannot exceed 2000 characters.'),
-    assignedTo: z
+    project: z.string().min(1, 'Please select a project.').refine((id) => projects.some((project) => String(project._id) === id), 'Please select a valid project.'),
+    team: z.string().min(1, 'Please select a team.').refine((id) => teams.some((team) => String(team._id) === id), 'Please select a valid team.'),
+    assignedEmployee: z
       .string()
       .min(1, 'Please select an employee.')
-      .refine((v) => employees.includes(v), 'Please select a valid employee.'),
+      .refine((id) => teams.some((team) => team.members.some((employee) => String(employee._id) === id && employee.role === 'Employee' && employee.accountStatus === 'Active')), 'Please select an active employee from this team.'),
     priority: z.enum(PRIORITIES, { error: 'Priority must be Low, Medium or High.' }),
     dueDate: z
       .string()
@@ -39,6 +41,15 @@ export function buildTaskSchema(employees, { allowPast = false } = {}) {
       .refine(isRealDate, 'Please enter a valid due date.')
       .refine((v) => allowPast || v >= localDateString(), 'Due date cannot be in the past.'),
     status: z.enum(TASK_STATUSES, { error: 'Status must be Pending, In Progress or Completed.' }),
+  }).superRefine((values, context) => {
+    const project = projects.find((item) => String(item._id) === values.project)
+    if (project && !(project.assignedTeams || []).some((team) => String(team._id || team) === values.team)) {
+      context.addIssue({ code: 'custom', path: ['team'], message: 'Select a team assigned to this project.' })
+    }
+    const team = teams.find((item) => String(item._id) === values.team)
+    if (team && !team.members.some((employee) => String(employee._id) === values.assignedEmployee && employee.role === 'Employee' && employee.accountStatus === 'Active')) {
+      context.addIssue({ code: 'custom', path: ['assignedEmployee'], message: 'Select an active employee who belongs to this team.' })
+    }
   })
 }
 
@@ -63,18 +74,30 @@ function Field({ id, label, error, children }) {
 /**
  * Shared create/edit task form built with React Hook Form (register + handleSubmit) and Zod.
  */
-export function TaskForm({ employees, defaultValues, onSubmit, submitLabel, submitting, allowPast = false, onCancel }) {
-  const schema = useMemo(() => buildTaskSchema(employees, { allowPast }), [employees, allowPast])
+export function TaskForm({ projects, teams, defaultValues, onSubmit, submitLabel, submitting, allowPast = false, onCancel }) {
+  const schema = useMemo(() => buildTaskSchema(projects, teams, { allowPast }), [projects, teams, allowPast])
   const [selectedImage, setSelectedImage] = useState(null)
   const [imagePreview, setImagePreview] = useState(defaultValues?.imageUrl || '')
   const {
     register,
     handleSubmit,
+    setValue,
+    control,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { title: '', description: '', assignedTo: '', priority: 'Medium', dueDate: '', status: 'Pending', ...defaultValues },
+    defaultValues: { title: '', description: '', project: '', team: '', assignedEmployee: '', priority: 'Medium', dueDate: '', status: 'Pending', ...defaultValues },
   })
+
+  const selectedProjectId = useWatch({ control, name: 'project' })
+  const selectedTeamId = useWatch({ control, name: 'team' })
+  const selectedProject = projects.find((project) => String(project._id) === selectedProjectId)
+  const projectTeamIds = (selectedProject?.assignedTeams || []).map((team) => String(team._id || team))
+  const availableTeams = teams.filter((team) => projectTeamIds.includes(String(team._id)))
+  const selectedTeam = availableTeams.find((team) => String(team._id) === selectedTeamId)
+  const availableEmployees = (selectedTeam?.members || []).filter((employee) =>
+    employee.role === 'Employee' && employee.accountStatus === 'Active',
+  )
 
   const invalid = (name) => cn(errors[name] && 'border-rose-500/80 focus-visible:ring-rose-500/30')
 
@@ -102,6 +125,41 @@ export function TaskForm({ employees, defaultValues, onSubmit, submitLabel, subm
         />
       </Field>
 
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field id="project" label="Project" error={errors.project?.message}>
+          <select
+            id="project"
+            className={cn(selectClass, invalid('project'))}
+            {...register('project', {
+              onChange: () => {
+                setValue('team', '')
+                setValue('assignedEmployee', '')
+              },
+            })}
+          >
+            <option value="">Select a project</option>
+            {projects.map((project) => <option key={project._id} value={project._id}>{project.name}</option>)}
+          </select>
+        </Field>
+
+        <Field id="team" label="Team" error={errors.team?.message}>
+          <select
+            id="team"
+            disabled={!selectedProjectId}
+            className={cn(selectClass, invalid('team'))}
+            {...register('team', {
+              onChange: () => setValue('assignedEmployee', ''),
+            })}
+          >
+            <option value="">{selectedProjectId ? 'Select a team' : 'Select a project first'}</option>
+            {availableTeams.map((team) => <option key={team._id} value={team._id}>{team.name}</option>)}
+          </select>
+          {selectedProjectId && availableTeams.length === 0 && (
+            <p className="text-xs text-[#9b8879]">This project has no teams available to assign.</p>
+          )}
+        </Field>
+      </div>
+
       <Field id="image" label="Task Image (optional)">
         <div className="flex items-center gap-4">
           {imagePreview ? (
@@ -116,13 +174,21 @@ export function TaskForm({ employees, defaultValues, onSubmit, submitLabel, subm
       </Field>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field id="assignedTo" label="Assigned Employee" error={errors.assignedTo?.message}>
-          <select id="assignedTo" className={cn(selectClass, invalid('assignedTo'))} {...register('assignedTo')}>
-            <option value="">Select an employee</option>
-            {employees.map((name) => (
-              <option key={name} value={name}>{name}</option>
+        <Field id="assignedEmployee" label="Assigned Employee" error={errors.assignedEmployee?.message}>
+          <select
+            id="assignedEmployee"
+            disabled={!selectedTeamId}
+            className={cn(selectClass, invalid('assignedEmployee'))}
+            {...register('assignedEmployee')}
+          >
+            <option value="">{selectedTeamId ? 'Select an employee' : 'Select a team first'}</option>
+            {availableEmployees.map((employee) => (
+              <option key={employee._id} value={employee._id}>{employee.fullName}</option>
             ))}
           </select>
+          {selectedTeamId && availableEmployees.length === 0 && (
+            <p className="text-xs text-[#9b8879]">This team has no active employees available for assignment.</p>
+          )}
         </Field>
 
         <Field id="dueDate" label="Due Date" error={errors.dueDate?.message}>

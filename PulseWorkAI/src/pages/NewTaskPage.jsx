@@ -3,12 +3,13 @@ import { CheckCircle2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { TaskForm } from '@/components/TaskForm'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { useEmployees } from '@/hooks/useEmployees'
+import { LoadingState } from '@/components/StateViews'
+import { useTaskFormOptions } from '@/hooks/useTaskFormOptions'
 import { createTask } from '@/services/taskService'
 
 export function NewTaskPage() {
   const navigate = useNavigate()
-  const employees = useEmployees()
+  const { projects, teams, loading: optionsLoading, error: optionsError } = useTaskFormOptions()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState(null)
@@ -46,6 +47,9 @@ export function NewTaskPage() {
       {error && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>
       )}
+      {optionsError && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{optionsError}</div>
+      )}
 
       <Card className="border-[#e7d9ca]">
         <CardHeader>
@@ -53,13 +57,16 @@ export function NewTaskPage() {
           <CardDescription>All fields are required.</CardDescription>
         </CardHeader>
         <CardContent>
-          <TaskForm
-            employees={employees}
-            onSubmit={handleValid}
-            submitLabel="Create Task"
-            submitting={submitting || Boolean(created)}
-            onCancel={() => navigate('/tasks')}
-          />
+          {optionsLoading ? <LoadingState label="Loading your projects and teams…" /> : (
+            <TaskForm
+              projects={projects}
+              teams={teams}
+              onSubmit={handleValid}
+              submitLabel="Create Task"
+              submitting={submitting || Boolean(created) || Boolean(optionsError)}
+              onCancel={() => navigate('/tasks')}
+            />
+          )}
         </CardContent>
       </Card>
     </div>
