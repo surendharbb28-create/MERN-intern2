@@ -1,5 +1,4 @@
 const jwt = require("jsonwebtoken");
-const crypto = require("node:crypto");
 const User = require("../models/User");
 const AppError = require("../utils/AppError");
 const { getCookieOptions, COOKIE_NAME } = require("../utils/authCookie");
@@ -16,25 +15,14 @@ const createToken = (userId) => {
   });
 };
 
-const isValidAdminRegistrationCode = (providedCode) => {
-  const configuredCode = process.env.ADMIN_REGISTRATION_CODE;
-  if (typeof providedCode !== "string" || !configuredCode) return false;
-  const provided = Buffer.from(providedCode);
-  const configured = Buffer.from(configuredCode);
-  return provided.length === configured.length && crypto.timingSafeEqual(provided, configured);
-};
-
 const register = async (req, res) => {
-  const { name, fullName, email, password, role = "Employee", adminRegistrationCode } = req.body || {};
+  const { name, fullName, email, password, role = "Employee" } = req.body || {};
   const resolvedName = typeof name === "string" ? name : fullName;
 
   if (typeof resolvedName !== "string" || typeof email !== "string" || typeof password !== "string") {
     throw new AppError("Name, email and password are required", 400);
   }
-  if (!["Employee", "Admin"].includes(role)) throw new AppError("Role must be Employee or Admin", 400);
-  if (role === "Admin" && !isValidAdminRegistrationCode(adminRegistrationCode)) {
-    throw new AppError("A valid Admin registration code is required to create an Admin account", 403);
-  }
+  if (role !== "Employee") throw new AppError("Public registration is limited to Employee accounts", 403);
 
   const cleanName = resolvedName.trim();
   const cleanEmail = email.toLowerCase().trim();
@@ -88,4 +76,4 @@ const me = async (req, res) => {
   res.json({ success: true, data: safeUser(user) });
 };
 
-module.exports = { register, login, logout, me, isValidAdminRegistrationCode };
+module.exports = { register, login, logout, me };

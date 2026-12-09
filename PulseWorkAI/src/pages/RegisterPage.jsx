@@ -28,8 +28,6 @@ export function RegisterPage() {
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'Employee',
-    adminRegistrationCode: '',
   })
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
@@ -67,9 +65,6 @@ export function RegisterPage() {
     })
 
     const validationErrors = validateRegisterForm(formData)
-    if (formData.role === 'Admin' && !formData.adminRegistrationCode.trim()) {
-      validationErrors.adminRegistrationCode = 'Admin registration code is required.'
-    }
     setErrors(validationErrors)
 
     if (Object.keys(validationErrors).length > 0) return
@@ -80,8 +75,6 @@ export function RegisterPage() {
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         password: formData.password,
-        role: formData.role,
-        adminRegistrationCode: formData.role === 'Admin' ? formData.adminRegistrationCode : undefined,
       })
       navigate('/dashboard', { replace: true })
     } catch (err) {
@@ -104,29 +97,12 @@ export function RegisterPage() {
             Create your account
           </CardTitle>
           <CardDescription>
-            Choose an Employee account or register an Admin account with an Admin registration code.
+            Create an Employee account. Admin accounts are created by an existing Admin.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="register-role" className="text-sm font-medium text-[#493629]">Account type</label>
-              <select
-                id="register-role"
-                name="role"
-                value={formData.role}
-                onChange={handleChange}
-                className="h-10 w-full rounded-lg border border-[#decdbb] bg-white px-3 text-sm text-[#3b2a1e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
-              >
-                <option value="Employee">Employee</option>
-                <option value="Admin">Admin</option>
-              </select>
-              {formData.role === 'Admin' && (
-                <p className="text-xs text-[#755f4e]">Admin registration requires a code configured by the workspace owner.</p>
-              )}
-            </div>
-
             <FormField
               id="register-full-name"
               name="fullName"
@@ -182,22 +158,6 @@ export function RegisterPage() {
               icon={Lock}
               error={errors.confirmPassword}
             />
-
-            {formData.role === 'Admin' && (
-              <FormField
-                id="register-admin-code"
-                name="adminRegistrationCode"
-                label="Admin registration code"
-                type="password"
-                value={formData.adminRegistrationCode}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                placeholder="Enter your Admin invite code"
-                autoComplete="off"
-                icon={Lock}
-                error={errors.adminRegistrationCode}
-              />
-            )}
 
             {submitError && (
               <div role="alert" className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">

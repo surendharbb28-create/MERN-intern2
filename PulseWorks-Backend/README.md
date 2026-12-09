@@ -32,10 +32,9 @@ cp .env.example .env
 | `MONGODB_URI` | MongoDB connection string (database `pulseworksDB`) |
 | `JWT_SECRET` | Secret used to sign and verify authentication tokens |
 | `JWT_EXPIRES_IN` | Token lifetime, for example `1d` |
-| `ADMIN_REGISTRATION_CODE` | Optional secret invitation code required when selecting Admin on public registration; leave unset to disable public Admin registration |
 | `GEMINI_API_KEY` | Google Gemini API key; keep it only in the backend `.env` |
 
-Public registration defaults to Employee. Admin registration is available only when `ADMIN_REGISTRATION_CODE` is set in the backend environment, and the registrant provides the matching code. Keep this value private and configure a long, random value; never place it in frontend environment variables.
+Public registration creates Employee accounts only. Existing Admins can create Admin accounts through the authenticated Manage Users page.
 
 ### MongoDB Atlas setup
 1. Create a free cluster, then **Database Access** -> add a database user (username + password).

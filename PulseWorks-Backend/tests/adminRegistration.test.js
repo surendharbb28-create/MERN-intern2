@@ -1,19 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { isValidAdminRegistrationCode } = require("../controllers/authController");
+const { register } = require("../controllers/authController");
 
-test("Admin registration code requires a configured exact match", () => {
-  const previous = process.env.ADMIN_REGISTRATION_CODE;
-  try {
-    delete process.env.ADMIN_REGISTRATION_CODE;
-    assert.equal(isValidAdminRegistrationCode("anything"), false);
-    process.env.ADMIN_REGISTRATION_CODE = "private-test-admin-code";
-    assert.equal(isValidAdminRegistrationCode("private-test-admin-code"), true);
-    assert.equal(isValidAdminRegistrationCode("private-test-admin-codf"), false);
-    assert.equal(isValidAdminRegistrationCode(""), false);
-    assert.equal(isValidAdminRegistrationCode(undefined), false);
-  } finally {
-    if (previous === undefined) delete process.env.ADMIN_REGISTRATION_CODE;
-    else process.env.ADMIN_REGISTRATION_CODE = previous;
-  }
+test("Public registration rejects privileged roles before database access", async () => {
+  const request = (role) => register({
+    body: { fullName: "Test User", email: "test@example.com", password: "password123", role },
+  }, {});
+
+  await assert.rejects(request("Admin"), { statusCode: 403 });
+  await assert.rejects(request("Manager"), { statusCode: 403 });
 });
