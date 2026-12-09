@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const crypto = require("node:crypto");
 const User = require("../models/User");
 const AppError = require("../utils/AppError");
 const { getCookieOptions, COOKIE_NAME } = require("../utils/authCookie");
@@ -15,12 +16,24 @@ const createToken = (userId) => {
   });
 };
 
+const isValidAdminRegistrationCode = (providedCode) => {
+  const configuredCode = process.env.ADMIN_REGISTRATION_CODE;
+  if (typeof providedCode !== "string" || !configuredCode) return false;
+  const provided = Buffer.from(providedCode);
+  const configured = Buffer.from(configuredCode);
+  return provided.length === configured.length && crypto.timingSafeEqual(provided, configured);
+};
+
 const register = async (req, res) => {
-  const { name, fullName, email, password } = req.body || {};
+  const { name, fullName, email, password, role = "Employee", adminRegistrationCode } = req.body || {};
   const resolvedName = typeof name === "string" ? name : fullName;
 
   if (typeof resolvedName !== "string" || typeof email !== "string" || typeof password !== "string") {
     throw new AppError("Name, email and password are required", 400);
+  }
+  if (!["Employee", "Admin"].includes(role)) throw new AppError("Role must be Employee or Admin", 400);
+  if (role === "Admin" && !isValidAdminRegistrationCode(adminRegistrationCode)) {
+    throw new AppError("A valid Admin registration code is required to create an Admin account", 403);
   }
 
   const cleanName = resolvedName.trim();
@@ -32,7 +45,7 @@ const register = async (req, res) => {
   const existing = await User.findOne({ email: cleanEmail }).select("_id");
   if (existing) throw new AppError("An account with this email already exists", 400);
 
-  const user = await User.create({ fullName: cleanName, email: cleanEmail, password, role: "Employee", accountStatus: "Active" });
+  const user = await User.create({ fullName: cleanName, email: cleanEmail, password, role, accountStatus: "Active" });
   const token = createToken(user._id);
   res.cookie(COOKIE_NAME, token, getCookieOptions());
 
@@ -75,4 +88,4 @@ const me = async (req, res) => {
   res.json({ success: true, data: safeUser(user) });
 };
 
-module.exports = { register, login, logout, me };
+module.exports = { register, login, logout, me, isValidAdminRegistrationCode };
