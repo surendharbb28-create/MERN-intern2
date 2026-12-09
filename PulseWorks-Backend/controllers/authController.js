@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const AdminBootstrap = require("../models/AdminBootstrap");
 const AppError = require("../utils/AppError");
 const { getCookieOptions, COOKIE_NAME } = require("../utils/authCookie");
 
@@ -15,6 +16,22 @@ const createToken = (userId) => {
   });
 };
 
+const claimInitialAdmin = async () => {
+  if (await User.exists({ role: "Admin" })) {
+    throw new AppError("An Admin already exists. Ask an existing Admin to create your account.", 403);
+  }
+
+  const claim = new AdminBootstrap({ _id: "first-admin-registration" });
+  try {
+    await claim.save();
+  } catch (error) {
+    if (error.code === 11000) {
+      throw new AppError("Initial Admin registration has already been claimed.", 403);
+    }
+    throw error;
+  }
+};
+
 const register = async (req, res) => {
   const { name, fullName, email, password, role = "Employee" } = req.body || {};
   const resolvedName = typeof name === "string" ? name : fullName;
@@ -22,7 +39,9 @@ const register = async (req, res) => {
   if (typeof resolvedName !== "string" || typeof email !== "string" || typeof password !== "string") {
     throw new AppError("Name, email and password are required", 400);
   }
-  if (role !== "Employee") throw new AppError("Public registration is limited to Employee accounts", 403);
+  if (!["Employee", "Admin"].includes(role)) {
+    throw new AppError("Role must be Employee or Admin", 400);
+  }
 
   const cleanName = resolvedName.trim();
   const cleanEmail = email.toLowerCase().trim();
@@ -30,10 +49,51 @@ const register = async (req, res) => {
     throw new AppError("Name, email and password are required", 400);
   }
 
-  const existing = await User.findOne({ email: cleanEmail }).select("_id");
-  if (existing) throw new AppError("An account with this email already exists", 400);
+  const existing = await User.findOne({ email: cleanEmail }).select("+password");
+  let user;
+  if (role === "Admin") {
+    if (existing) {
+      if (existing.role === "Admin") {
+        throw new AppError("This account is already an Admin. Please log in.", 409);
+      }
+      if (existing.accountStatus !== "Active" || !(await existing.comparePassword(password))) {
+        throw new AppError("Check your existing account password and status before Admin setup.", 401);
+      }
 
-  const user = await User.create({ fullName: cleanName, email: cleanEmail, password, role, accountStatus: "Active" });
+      await claimInitialAdmin();
+      existing.role = "Admin";
+      try {
+        user = await existing.save();
+      } catch (error) {
+        await AdminBootstrap.deleteOne({ _id: "first-admin-registration" });
+        throw error;
+      }
+    } else {
+      await claimInitialAdmin();
+      try {
+        user = await User.create({
+          fullName: cleanName,
+          email: cleanEmail,
+          password,
+          role: "Admin",
+          accountStatus: "Active",
+        });
+      } catch (error) {
+        await AdminBootstrap.deleteOne({ _id: "first-admin-registration" });
+        throw error;
+      }
+    }
+  } else {
+    if (existing) throw new AppError("An account with this email already exists", 400);
+    user = await User.create({
+      fullName: cleanName,
+      email: cleanEmail,
+      password,
+      role: "Employee",
+      accountStatus: "Active",
+    });
+  }
+
   const token = createToken(user._id);
   res.cookie(COOKIE_NAME, token, getCookieOptions());
 

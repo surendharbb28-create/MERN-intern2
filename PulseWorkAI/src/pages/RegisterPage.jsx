@@ -28,6 +28,7 @@ export function RegisterPage() {
     email: '',
     password: '',
     confirmPassword: '',
+    role: 'Employee',
   })
   const [errors, setErrors] = useState({})
   const [touched, setTouched] = useState({})
@@ -75,6 +76,7 @@ export function RegisterPage() {
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
         password: formData.password,
+        role: formData.role,
       })
       navigate('/dashboard', { replace: true })
     } catch (err) {
@@ -97,12 +99,29 @@ export function RegisterPage() {
             Create your account
           </CardTitle>
           <CardDescription>
-            Create an Employee account. Admin accounts are created by an existing Admin.
+            Select Admin and use your existing account's email and password to promote it if no Admin exists yet. Otherwise, an existing Admin must create the account.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="register-role" className="text-sm font-medium text-[#493629]">Account type</label>
+              <select
+                id="register-role"
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+                className="h-10 w-full rounded-lg border border-[#decdbb] bg-white px-3 text-sm text-[#3b2a1e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/80"
+              >
+                <option value="Employee">Employee</option>
+                <option value="Admin">Admin</option>
+              </select>
+              {formData.role === 'Admin' && (
+                <p className="text-xs text-[#755f4e]">Only the first Admin can register this way. Later Admin accounts must be created by an existing Admin.</p>
+              )}
+            </div>
+
             <FormField
               id="register-full-name"
               name="fullName"

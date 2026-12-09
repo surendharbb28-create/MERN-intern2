@@ -34,7 +34,7 @@ cp .env.example .env
 | `JWT_EXPIRES_IN` | Token lifetime, for example `1d` |
 | `GEMINI_API_KEY` | Google Gemini API key; keep it only in the backend `.env` |
 
-Public registration creates Employee accounts only. Existing Admins can create Admin accounts through the authenticated Manage Users page.
+Public registration supports Employee accounts and one-time initial Admin setup, protected by an atomic MongoDB claim. To promote an existing Employee account during setup, choose Admin and register with the same email and password; otherwise, use a new email to create the first Admin. After the first Admin exists, additional Admin accounts must be created by an authenticated Admin through Manage Users.
 
 ### MongoDB Atlas setup
 1. Create a free cluster, then **Database Access** -> add a database user (username + password).
