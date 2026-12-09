@@ -6,7 +6,14 @@ const AuthContext = createContext(null)
 
 function readStoredUser() {
   try {
-    return JSON.parse(window.localStorage.getItem(STORAGE_KEY))
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY))
+    if (stored && typeof stored === 'object' && 'token' in stored) {
+      const { token, ...user } = stored
+      void token
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(user))
+      return user
+    }
+    return stored
   } catch {
     return null
   }
@@ -27,6 +34,11 @@ export function AuthProvider({ children }) {
   }, [])
 
   const persist = useCallback((next) => {
+    if (next && typeof next === 'object' && 'token' in next) {
+      const { token, ...safeUser } = next
+      void token
+      next = safeUser
+    }
     setUser(next)
     setSessionExpired(false)
     if (next) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
