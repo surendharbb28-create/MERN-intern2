@@ -13,6 +13,7 @@ const PAGE_TITLES = [
   ['/explorer', 'Mock API Explorer'],
   ['/profile', 'Profile'],
   ['/settings', 'Settings'],
+  ['/users', 'User Management'],
 ]
 
 export function DashboardLayout() {

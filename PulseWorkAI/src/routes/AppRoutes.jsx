@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { DashboardLayout } from '@/components/DashboardLayout'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { RequireRole } from '@/components/RequireRole'
 import { PublicLayout } from '@/components/PublicLayout'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { EditTaskPage } from '@/pages/EditTaskPage'
@@ -14,6 +15,7 @@ import { RegisterPage } from '@/pages/RegisterPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { TaskDetailsPage } from '@/pages/TaskDetailsPage'
 import { TasksPage } from '@/pages/TasksPage'
+import { UserManagementPage } from '@/pages/UserManagementPage'
 
 export function AppRoutes() {
   return (
@@ -36,6 +38,9 @@ export function AppRoutes() {
           <Route path="/explorer" element={<ExplorerPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route element={<RequireRole role="Admin" />}>
+            <Route path="/users" element={<UserManagementPage />} />
+          </Route>
         </Route>
       </Route>
 

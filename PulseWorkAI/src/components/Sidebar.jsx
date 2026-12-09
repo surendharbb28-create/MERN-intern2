@@ -6,6 +6,7 @@ import {
   Settings,
   UserRound,
   WandSparkles,
+  ShieldCheck,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
@@ -61,6 +62,23 @@ export function Sidebar({ mobileOpen, onNavigate }) {
             {label}
           </NavLink>
         ))}
+        {user?.role === 'Admin' && (
+          <NavLink
+            to="/users"
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-[#efe5d9] text-[#38281f] shadow-sm'
+                  : 'text-[#755f4e] hover:bg-[#eee4d8] hover:text-[#38281f]',
+              )
+            }
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            Manage Users
+          </NavLink>
+        )}
         <button
           type="button"
           onClick={handleLogout}

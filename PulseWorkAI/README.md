@@ -11,6 +11,7 @@ React + Vite task-management workspace for the PulseWorks-AI MERN project. Talks
 - **Dashboard**: stats (total / pending / in progress / completed), recent tasks, recent activity, account card, DummyJSON todos.
 - **Notifications**: cookie-authenticated Socket.IO updates, unread count, persistent notification history, read management, and a live workspace activity feed.
 - **Task discussion**: task participant comments with persisted history and real-time notifications.
+- **Account management**: public registration creates Employee accounts; signed-in Admins can separately create Employee and Admin accounts from **Manage Users**.
 - **Profile** (edit via RHF + Zod) and **Settings** (persisted preferences, change password, delete account).
 
 ## Tech
@@ -44,3 +45,4 @@ All backend calls go through `src/services/api.js`, which reads `VITE_API_BASE_U
 ## Notes
 - `mongoose` was removed from this package's dependencies (it belongs to the backend). Run `npm install` to refresh `package-lock.json`.
 - Login keeps non-sensitive user display data in `localStorage`; authentication uses the backend's HttpOnly cookie and is not stored in browser JavaScript storage.
+- The initial Admin must be provisioned by an authorized database operator. After the first Admin signs in, they can create additional Admin and Employee accounts from **Manage Users**; public registration cannot grant Admin privileges.

@@ -97,7 +97,7 @@ export function RegisterPage() {
             Create your account
           </CardTitle>
           <CardDescription>
-            Create your PulseWorks-AI account.
+            Create an Employee account for your PulseWorks-AI workspace. Admin accounts are created by an existing Admin.
           </CardDescription>
         </CardHeader>
 
