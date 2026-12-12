@@ -1,12 +1,11 @@
 // Requires the real helmet and cors packages (npm install). Verifies headers and CORS rules.
-const test = require("node:test");
 const assert = require("node:assert");
 process.env.FRONTEND_URL = "http://localhost:5173";
 const app = require("../app");
 
 let server, base;
-test.before(async () => { await new Promise((r) => { server = app.listen(0, r); }); base = `http://localhost:${server.address().port}/api`; });
-test.after(() => server.close());
+beforeAll(async () => { await new Promise((r) => { server = app.listen(0, r); }); base = `http://localhost:${server.address().port}/api`; });
+afterAll(() => server.close());
 
 test("Helmet security headers are present", async () => {
   const res = await fetch(base + "/health");

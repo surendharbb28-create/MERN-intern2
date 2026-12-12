@@ -1,22 +1,37 @@
-const { after, before, test } = require("node:test");
 const assert = require("node:assert/strict");
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
+const aiRateLimiter = require("../middleware/aiRateLimiter");
 const { mapProviderError } = require("../services/aiService");
-
-process.env.JWT_SECRET = "pulseworks-ai-test-secret";
-
 const app = require("../app");
+
 let server;
 let baseUrl;
-const token = jwt.sign({ id: "test-user" }, process.env.JWT_SECRET, { expiresIn: "1h" });
+let token;
 
-before(async () => {
+beforeAll(async () => {
   server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}/api/ai/summarize`;
 });
 
-after(async () => {
+beforeEach(async () => {
+  const user = await User.create({
+    fullName: "AI Test User",
+    email: "ai-test@example.com",
+    password: "Password123!",
+    role: "Employee",
+    accountStatus: "Active",
+  });
+  token = jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: "1h" });
+});
+
+afterEach(() => {
+  aiRateLimiter.resetKey("::ffff:127.0.0.1");
+  aiRateLimiter.resetKey("127.0.0.1");
+});
+
+afterAll(async () => {
   if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 });
 
@@ -46,8 +61,10 @@ test("Gemini provider failures map to safe client errors", () => {
 
 test("AI summary rejects missing and invalid JWTs", async () => {
   assert.equal((await post({ description: "A task" }, null)).status, 401);
-  assert.equal((await post({ description: "A task" }, "Bearer invalid-token")).status, 401);
-  const expiredToken = jwt.sign({ id: "test-user" }, process.env.JWT_SECRET, { expiresIn: "-1s" });
+  assert.equal((await post({ description: "A task" }, "Bearer invalid.token.value")).status, 401);
+
+  const user = await User.findOne({ email: "ai-test@example.com" });
+  const expiredToken = jwt.sign({ id: String(user._id) }, process.env.JWT_SECRET, { expiresIn: "-1s" });
   assert.equal((await post({ description: "A task" }, `Bearer ${expiredToken}`)).status, 401);
 });
 

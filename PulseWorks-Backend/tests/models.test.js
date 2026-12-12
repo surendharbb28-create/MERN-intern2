@@ -1,12 +1,18 @@
-const test = require("node:test");
 const assert = require("node:assert");
+const mongoose = require("mongoose");
 const Task = require("../models/Task");
 const User = require("../models/User");
 const { hashPassword, verifyPassword } = require("../utils/password");
 const { clean } = require("../middleware/sanitize");
 
 test("Task: valid document passes and gets defaults", async () => {
-  const t = new Task({ title: "Write report", description: "Q4", assignedTo: "Maya", dueDate: "2030-01-01" });
+  const t = new Task({
+    title: "Write report",
+    description: "Q4",
+    assignedTo: "Maya",
+    createdBy: new mongoose.Types.ObjectId(),
+    dueDate: "2030-01-01",
+  });
   await t.validate();
   assert.strictEqual(t.status, "Pending");
   assert.strictEqual(t.priority, "Medium");
@@ -15,7 +21,7 @@ test("Task: valid document passes and gets defaults", async () => {
 test("Task: missing fields and bad enums fail validation", async () => {
   const t = new Task({ title: "ab", priority: "Urgent", status: "Done" });
   await assert.rejects(t.validate(), (err) => {
-    for (const f of ["title", "description", "assignedTo", "dueDate", "priority", "status"]) assert.ok(err.errors[f], `expected error on ${f}`);
+    for (const f of ["title", "description", "createdBy", "dueDate", "priority", "status"]) assert.ok(err.errors[f], `expected error on ${f}`);
     return true;
   });
 });
@@ -30,7 +36,7 @@ test("User: toJSON never exposes password", () => {
   const json = u.toJSON();
   assert.strictEqual(json.password, undefined);
   assert.strictEqual(json.email, "t@example.com");
-  assert.strictEqual(json.role, "user");
+  assert.strictEqual(json.role, "Employee");
 });
 
 test("password hashing: hash differs from plain text, salted, verifiable", async () => {

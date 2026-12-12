@@ -1,14 +1,13 @@
 // Exercises the in-memory employee API over real HTTP. Does not need MongoDB.
-const test = require("node:test");
 const assert = require("node:assert");
 const app = require("../app");
 
 let server, base;
-test.before(async () => {
+beforeAll(async () => {
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://localhost:${server.address().port}/api`;
 });
-test.after(() => server.close());
+afterAll(() => server.close());
 
 const call = (path, method = "GET", body) =>
   fetch(base + path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -62,6 +61,6 @@ test("malformed JSON -> 400, unknown route -> 404", async () => {
   assert.strictEqual(res.status, 404);
 });
 
-test("DB-backed routes return 503 when MongoDB is not connected", async () => {
-  for (const p of ["/tasks", "/users"]) assert.strictEqual((await call(p)).status, 503);
+test("DB-backed user routes require authentication when the test database is connected", async () => {
+  assert.strictEqual((await call("/users")).status, 401);
 });

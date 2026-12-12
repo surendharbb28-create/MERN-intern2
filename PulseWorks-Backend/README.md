@@ -11,14 +11,14 @@ PulseWorks-Backend/
 ├── models/        Task.js, User.js
 ├── routes/        employeeRoutes, taskRoutes, userRoutes, authRoutes
 ├── utils/         AppError, pick (field whitelist), password (bcrypt)
-├── tests/         node:test suites
+├── tests/         Jest/Supertest suites with MongoDB Memory Server
 ├── docs/          Postman collection
 ├── app.js         Express app (helmet -> cors -> json -> sanitize -> routes -> errors)
 └── server.js      DB connect + listen
 ```
 
 ## Dependencies
-Runtime: `express`, `helmet`, `cors`, `dotenv`, `mongoose`, `socket.io`, `@google/genai`, `express-rate-limit`. Dev: `nodemon`.
+Runtime: `express`, `helmet`, `cors`, `dotenv`, `mongoose`, `multer`, `socket.io`, `@google/genai`, `express-rate-limit`. Dev: `nodemon`, `jest`, `supertest`, `socket.io-client`, `mongodb-memory-server`.
 Password hashing uses `bcryptjs` with 10 salt rounds. JWT authentication uses `jsonwebtoken`.
 
 ## Environment
@@ -47,9 +47,19 @@ Public Employee registration creates a Pending account and does not sign the emp
 npm install
 npm run dev     # nodemon
 npm start       # plain node
-npm test        # node:test suites
+npm test        # Jest test suite
+npm run test:watch
+npm run test:coverage
 ```
 If MongoDB is unreachable the server still starts: `/api/employees` works, while `/api/tasks`, `/api/users`, `/api/auth` return `503` until the connection is fixed.
+
+## Automated testing
+
+Jest runs the existing unit/API tests and the Supertest integration suites. Each test file receives its own MongoDB Memory Server 7.0.14 instance; collections are cleared before each test, and Mongoose and the in-memory server are shut down after the suite. Tests use an isolated test-only JWT secret and mock Cloudinary, so they do not load `.env`, contact MongoDB Atlas, or upload/delete real media. An authenticated Socket.IO integration test exercises the private user room.
+
+The test scripts enable Node's `--experimental-vm-modules` flag because the MongoDB driver loads its Node runtime adapter using dynamic `import()`.
+
+Run `npm test` for a single run, `npm run test:watch` while developing, or `npm run test:coverage` for statement, branch, function, and line coverage.
 
 ## API endpoints (base `http://localhost:5000/api`)
 | Method | Path | Notes |
@@ -83,7 +93,7 @@ The current cookie authentication, notification APIs, Socket.IO events and room 
 - **Injection protection**: `sanitize` strips `$`/dotted keys from body/query/params; controllers whitelist fields (`pick`) and reject non-string values; search text is regex-escaped; ObjectIds are validated.
 - **Passwords**: hashed with bcryptjs using 10 salt rounds, `select:false`, removed in `toJSON`.
 - **JWT**: `/auth/me` verifies Bearer tokens and extracts the MongoDB user ID.
-- Known limitation: there are no JWT/sessions or per-route authorization yet, so `/users` and `/tasks` are open to any allowed origin. Add auth before real deployment.
+- JWT authentication protects database-backed routes. User management is Admin-only; team and project reads are authenticated, project creation and management are limited to Admins/Managers, and task access is further scoped by role and assignment.
 
 ## Postman
 Import `docs/PulseWorks.postman_collection.json`. Variable `baseUrl` defaults to `http://localhost:5000/api`; set `taskId`, `userId`, `employeeId` from earlier responses. Requests prefixed `ERROR:` demonstrate the expected 400/401/403/404/409 responses.

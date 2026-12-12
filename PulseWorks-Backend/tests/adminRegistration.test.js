@@ -1,4 +1,3 @@
-const test = require("node:test");
 const assert = require("node:assert/strict");
 const User = require("../models/User");
 const AdminBootstrap = require("../models/AdminBootstrap");

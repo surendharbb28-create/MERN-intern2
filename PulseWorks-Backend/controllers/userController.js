@@ -96,7 +96,7 @@ const setUserStatus = async (req, res) => {
   const changed = previous.accountStatus !== req.body.accountStatus;
   const query = { _id: req.params.id };
   if (req.body.expectedStatus) query.accountStatus = req.body.expectedStatus;
-  const user = await User.findOneAndUpdate(query, { accountStatus: req.body.accountStatus }, { new: true, runValidators: true });
+  const user = await User.findOneAndUpdate(query, { accountStatus: req.body.accountStatus }, { returnDocument: "after", runValidators: true });
   if (!user) {
     if (req.body.expectedStatus) throw new AppError("This approval request has already been reviewed", 409);
     throw new AppError("User not found", 404);

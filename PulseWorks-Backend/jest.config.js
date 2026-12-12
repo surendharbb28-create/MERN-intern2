@@ -1,0 +1,21 @@
+module.exports = {
+  testEnvironment: "node",
+  testMatch: ["<rootDir>/tests/**/*.test.js"],
+  setupFilesAfterEnv: ["<rootDir>/tests/setup/jest.setup.js"],
+  clearMocks: true,
+  restoreMocks: true,
+  maxWorkers: 1,
+  collectCoverageFrom: [
+    "app.js",
+    "config/**/*.js",
+    "controllers/**/*.js",
+    "middleware/**/*.js",
+    "models/**/*.js",
+    "routes/**/*.js",
+    "services/**/*.js",
+    "utils/**/*.js",
+    "!**/node_modules/**",
+  ],
+  coverageDirectory: "coverage",
+  coverageReporters: ["text", "lcov"],
+};
