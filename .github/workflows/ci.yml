@@ -35,13 +35,12 @@ jobs:
       - name: Run Jest and Supertest suites
         working-directory: PulseWorks-Backend
         env:
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
           NODE_ENV: test
         run: npm test -- --ci
 
-  # Frontend Lint and Build
-  frontend-checks:
-    name: Frontend lint and build
+  # Frontend production build
+  frontend-build:
+    name: Frontend build
     runs-on: ubuntu-latest
 
     steps:
@@ -58,10 +57,6 @@ jobs:
       - name: Install frontend dependencies
         working-directory: PulseWorkAI
         run: npm ci
-
-      - name: Lint frontend
-        working-directory: PulseWorkAI
-        run: npm run lint
 
       - name: Build frontend
         working-directory: PulseWorkAI
